@@ -10,7 +10,7 @@ import { KEY, Press, useKeys } from '../keys';
 import type { KeyEv } from '../keys';
 import { log } from '../log';
 import type { Nav } from './App';
-import { ChipRow, FixedRow, Img, PosterCard, ProgressLine, useToast, useVScroll } from './common';
+import { ChipRow, FixedRow, Img, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll } from './common';
 
 /** marktime stores time without changing status: "in progress" = time > 0, not finished. */
 function resumeSec(v: Video): number {
@@ -48,6 +48,35 @@ function resumeTarget(it: Item): ResumeTarget | null {
 }
 
 type FocusRow = { key: string; size: number };
+
+const EW = 180; // episode still width (dp), 16:9
+const EGAP = 16;
+// Room for the row: the screen minus the 48 dp side insets and the row's 8 dp padding. Cards past
+// it are drawn to the screen edge; ← → past the last whole card scrolls by one card.
+const EPS_VIEW = 960 - 2 * 48 - 2 * 8;
+
+/** 16:9 episode still: ✓ when watched, a progress line when started; number + title and state under it. */
+function EpisodeThumb({ e, resume, focused }: { e: Video; resume: boolean; focused: boolean }) {
+  const st = watchedV(e) ? 1 : resumeSec(e) > 0 ? 0 : -1;
+  return (
+    <div class="poster" style={{ width: EW + 'px' }}>
+      <div class={'card ccard' + (focused ? ' f' : '')} style={{ width: EW + 'px', height: Math.round((EW * 9) / 16) + 'px' }}>
+        <div class="clip">
+          <Img src={e.thumbnail} />
+          {st === 1 ? <span class="ep-tick">✓</span> : null}
+          {resume ? <span class="badge" style={{ position: 'absolute', left: '6px', top: '6px' }}>{S.upNext}</span> : null}
+          {st === 0 && e.duration > 0 ? (
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}><ProgressLine progress={resumeSec(e) / e.duration} height={3} /></div>
+          ) : null}
+        </div>
+      </div>
+      <div class="cap t-body ell">{e.number}. {e.title && e.title.trim() ? displayTitle(e.title) : S.episode(e.number)}</div>
+      <div class="t-label muted ell">
+        {st === 1 ? S.watched : st === 0 ? S.stoppedAt((e.watching && e.watching.time) || 0, e.duration) : formatMinutes(e.duration)}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Title card: poster, facts, Russian plot; the action row (play/resume, wishlist, «Начал
@@ -137,13 +166,16 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
   rows.push({ key: 'actions', size: 4 });
   if (serial) {
     rows.push({ key: 'seasons', size: seasons.length });
-    episodes.forEach((e) => rows.push({ key: 'ep' + e.number, size: 1 }));
+    if (episodes.length) rows.push({ key: 'eps', size: episodes.length });
   }
   if (similar.length) rows.push({ key: 'similar', size: similar.length });
   let ri = rows.map((r) => r.key).indexOf(row);
   if (ri < 0) ri = rows.map((r) => r.key).indexOf('actions');
   const fr = rows[ri];
-  const col = Math.min(fr.size - 1, cols[fr.key] != null ? cols[fr.key] : fr.key === 'seasons' ? Math.max(0, seasons.map((s) => s.number).indexOf(season as number)) : 0);
+  // Episodes start on the resume episode when it is in this season, else the first.
+  const resumeIdx = resume && resume.season === season ? Math.max(0, episodes.map((e) => e.number).indexOf(resume.episode)) : 0;
+  const defaultCol = fr.key === 'seasons' ? Math.max(0, seasons.map((s) => s.number).indexOf(season as number)) : fr.key === 'eps' ? resumeIdx : 0;
+  const col = Math.min(fr.size - 1, cols[fr.key] != null ? cols[fr.key] : defaultCol);
 
   useVScroll(track, [fr.key, col, season, item, similar.length], 16, () => (serial ? null : fr.key === 'similar' ? null : 0));
 
@@ -158,16 +190,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
 
   function verticalTo(i: number) {
     if (i < 0 || i >= rows.length) return;
-    const next = rows[i];
-    // Seasons → episodes: land on the resume episode of this season (else the first).
-    if (fr.key === 'seasons' && next.key.indexOf('ep') === 0 && resume && resume.season === season) {
-      const k = 'ep' + resume.episode;
-      if (rows.some((r) => r.key === k)) {
-        focusRow(k);
-        return;
-      }
-    }
-    focusRow(next.key);
+    focusRow(rows[i].key);
   }
 
   function onClick() {
@@ -185,9 +208,17 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
       } else if (col === 3) {
         act(fullyWatched ? S.unmarked : S.markedWatched, () => repo.setItemWatched(it, !fullyWatched));
       }
-    } else if (fr.key === 'seasons') setSeason(seasons[col].number);
-    else if (fr.key.indexOf('ep') === 0) {
-      const e = episodes.filter((x) => 'ep' + x.number === fr.key)[0];
+    } else if (fr.key === 'seasons') {
+      // A new season starts its episode row over (on its resume episode, else the first).
+      setSeason(seasons[col].number);
+      setCols((m) => {
+        const n = Object.assign({}, m);
+        delete n.eps;
+        return n;
+      });
+      rowOffsets['d:' + id + ':eps'] = 0;
+    } else if (fr.key === 'eps') {
+      const e = episodes[col];
       if (e) nav.play({ itemId: it.id, season, episode: e.number, startSec: resumeSec(e) });
     } else if (fr.key === 'similar') nav.open(similar[col].id);
   }
@@ -200,9 +231,9 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
       const s = seasons[col];
       const done = s.episodes.every(watchedV);
       act(done ? S.seasonUnmarked(s.number) : S.seasonWatched(s.number), () => repo.setSeasonWatched(it.id, s.number, !done));
-    } else if (fr.key.indexOf('ep') === 0 && season != null) {
+    } else if (fr.key === 'eps' && season != null) {
       // Long-press an episode: toggle "просмотрено" right away.
-      const e = episodes.filter((x) => 'ep' + x.number === fr.key)[0];
+      const e = episodes[col];
       if (!e) return;
       const w = watchedV(e);
       const s = season;
@@ -216,7 +247,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
       else if (press.handle(e, 0, () => { setError(null); setReloads((n) => n + 1); })) return true;
       return true;
     }
-    const longable = fr.key === 'seasons' || fr.key.indexOf('ep') === 0;
+    const longable = fr.key === 'seasons' || fr.key === 'eps';
     if (press.handle(e, 0, onClick, longable ? onLong : undefined)) return true;
     if (!e.down) return true;
     if (e.back) nav.back();
@@ -321,24 +352,14 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
           </div>
           <div class="eps">
             <div ref={track} class="vtrack" style={{ paddingBottom: '24px' }}>
-              {episodes.map((e) => {
-                const st = watchedV(e) ? 1 : resumeSec(e) > 0 ? 0 : -1;
-                const isResume = !!resume && resume.season === season && resume.episode === e.number;
-                return (
-                  <div key={e.id} class={'ep' + (isResume ? ' sel' : '') + (fr.key === 'ep' + e.number ? ' f' : '')}>
-                    <div class="body">
-                      <div class="t-title ell" style={{ fontSize: '16px' }}>{e.number}. {e.title && e.title.trim() ? displayTitle(e.title) : S.episode(e.number)}</div>
-                      <div class="sup">
-                        {st === 1 ? S.watched : st === 0 ? S.stoppedAt((e.watching && e.watching.time) || 0, e.duration) : formatMinutes(e.duration)}
-                      </div>
-                      {st === 0 && e.duration > 0 ? (
-                        <div style={{ marginTop: '4px', width: '50%' }}><ProgressLine progress={((e.watching && e.watching.time) || 0) / e.duration} height={3} /></div>
-                      ) : null}
-                    </div>
-                    {st === 1 ? <div class="tick">✓</div> : null}
-                  </div>
-                );
-              })}
+              {episodes.length ? (
+                <div style={{ padding: '10px 0 0 0' }}>
+                  <FixedRow id={'d:' + id + ':eps'} items={episodes} width={EW} gap={EGAP} padH={8} view={EPS_VIEW} focus={fr.key === 'eps' ? col : null}
+                    render={(e, _i, focused) => (
+                      <EpisodeThumb e={e} focused={focused} resume={!!resume && resume.season === season && resume.episode === e.number} />
+                    )} />
+                </div>
+              ) : null}
               {similarRow}
             </div>
           </div>

@@ -99,6 +99,7 @@ export const S = {
   episodeWatched: (ep: string) => ep + ' watched',
   episodeUnmarked: (ep: string) => ep + ': unmarked',
   episode: (n: number) => 'Episode ' + n,
+  upNext: 'NEXT',
   watched: 'watched',
   stoppedAt: (at: number, of: number) => 'stopped at ' + formatMinutes(at) + ' of ' + formatMinutes(of),
   similar: 'Similar',

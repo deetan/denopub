@@ -135,7 +135,10 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   has DOM focus, `keys.ts` passes typing keys (Backspace, ← →) to the input instead of the screens.
 - Title card: poster, facts, genres, Russian plot (OK → full text), play/resume, wishlist,
   Started watching / Watching ✓, watched; seasons (long-press = whole season) and episodes
-  (long-press = toggle watched); Similar from kino.pub `items/similar`; self-retry when kino.pub
+  (long-press = toggle watched) — episodes are a **row of 16:9 stills** (180 dp, ~4½ on screen,
+  scrolling one card at a time as ← → reach the edge; ✓ watched, progress line, «NEXT» on the
+  resume episode, which gets focus on ↓; a new season starts the row over). Android keeps a
+  vertical text list (Nata 2026-12-01: only a couple of rows fit under the header); Similar from kino.pub `items/similar`; self-retry when kino.pub
   is down.
 - Player: file = highest `h` ≤ remembered max (HEVC preferred at equal height); quick jump with the
   growing step table and the signed distance; OK pause sign fading to a corner badge; ↓ OSD with
@@ -241,7 +244,8 @@ same log sink).
   playback test.
 - "Left in the credits" uses the last 5 % / last minute only (no intro/credits databases).
 - No scrub preview frame (Android dropped it too) and no audio-track / CC remote shortcuts.
-- Seasons → ↓ lands on the resume episode (Android lands on the nearest visible one).
+- Title card episodes: a horizontal row of stills (Android: a vertical text list); ↓ from the seasons
+  lands on the resume episode (Android lands on the nearest visible one).
 - Tizen has no "Background" coroutine context: the background lane is an explicit flag.
 
 ## Gotchas
