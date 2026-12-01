@@ -119,12 +119,12 @@ function slimHome(d: HomeData): HomeData {
   };
 }
 
-export const GOOD_MIN_IMDB = 7;
+const GOOD_MIN_IMDB = 7;
 const GOOD_MIN_VOTES = 1000; // a 9.1 from 40 votes is noise
 const GOOD_MAX = 40;
 
 /** First year of the "IMDb 7+" row: last year and this one ("films from the past 2 years"). */
-export const goodFromYear = (): number => new Date().getFullYear() - 1;
+const goodFromYear = (): number => new Date().getFullYear() - 1;
 
 /**
  * Films from last year and this one with IMDb ≥ 7, best first. Asks kino.pub to filter
