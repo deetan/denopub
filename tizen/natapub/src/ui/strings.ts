@@ -47,6 +47,7 @@ export const S = {
   rowNewMovies: 'New movies',
   rowNewSeries: 'New series',
   rowPopular: 'Popular',
+  rowGoodRecent: (fromYear: number, minImdb: number) => 'Rated IMDb ' + minImdb + '+ · since ' + fromYear,
   newCount: (n: number) => n + ' new',
   newEpisodes: (n: number) => '+' + n + ' new',
   timeLeft: (sec: number) => formatMinutes(sec) + ' left',

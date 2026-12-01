@@ -49,6 +49,7 @@ function rowsOf(d: HomeData): Row[] {
   const posters = (key: string, label: string, items: Item[]) => {
     if (items.length) rows.push({ key, label, continue: false, cards: items.map((item) => ({ kind: 'p', item } as Card)) });
   };
+  posters('good', S.rowGoodRecent(repo.goodFromYear(), repo.GOOD_MIN_IMDB), d.goodRecent || []);
   posters('fm', S.rowNewMovies, d.freshMovies);
   posters('fs', S.rowNewSeries, d.freshSerials);
   posters('hot', S.rowPopular, d.hot);

@@ -35,6 +35,8 @@ export interface HomeData {
   freshMovies: Item[];
   freshSerials: Item[];
   hot: Item[];
+  /** Films from this year and last with IMDb ≥ 7 (Home row "IMDb 7+"). Absent in older caches. */
+  goodRecent?: Item[];
 }
 
 export const episodeLabel = (e: ContinueEntry): string | null =>
@@ -92,8 +94,9 @@ export async function home(): Promise<HomeData> {
     part(prev ? prev.freshMovies : undefined, () => kp.fresh('movie').then((x) => x.items || []), 'fresh movies'),
     part(prev ? prev.freshSerials : undefined, () => kp.fresh('serial').then((x) => x.items || []), 'fresh serials'),
     part(prev ? prev.hot : undefined, () => kp.hot('movie').then((x) => x.items || []), 'hot'),
+    part(prev ? prev.goodRecent : undefined, () => goodRecent(), 'good recent'),
   ]);
-  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4] };
+  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: r[5] };
   prefs.saveCache('home', slimHome(d));
   return d;
 }
@@ -112,7 +115,56 @@ function slimHome(d: HomeData): HomeData {
     freshMovies: d.freshMovies.map(slim),
     freshSerials: d.freshSerials.map(slim),
     hot: d.hot.map(slim),
+    goodRecent: (d.goodRecent || []).map(slim),
   };
+}
+
+export const GOOD_MIN_IMDB = 7;
+const GOOD_MIN_VOTES = 1000; // a 9.1 from 40 votes is noise
+const GOOD_MAX = 40;
+
+/** First year of the "IMDb 7+" row: last year and this one ("films from the past 2 years"). */
+export const goodFromYear = (): number => new Date().getFullYear() - 1;
+
+/**
+ * Films from last year and this one with IMDb ≥ 7, best first. Asks kino.pub to filter
+ * (`conditions[]=imdb_rating>=7`, UNVERIFIED) but filters again here, so the row is right even
+ * if kino.pub ignores or rejects the condition; reads popular-first pages until 40 are found.
+ */
+export async function goodRecent(): Promise<Item[]> {
+  const from = goodFromYear();
+  const to = new Date().getFullYear();
+  const q = { type: 'movie', year: from + '-' + to, 'conditions[]': 'imdb_rating>=' + GOOD_MIN_IMDB, sort: 'views-', perpage: 50 } as Record<string, string | number | undefined>;
+  const kept: Item[] = [];
+  const seen: Record<number, boolean> = {};
+  let read = 0;
+  for (let page = 1; page <= 6 && kept.length < GOOD_MAX; page++) {
+    let r;
+    try {
+      r = await kp.items(Object.assign({}, q, { page }), true);
+    } catch (e) {
+      if (page === 1 && q['conditions[]']) {
+        log('good recent: kino.pub refused conditions[] (' + (e as Error).message + '), filtering here only');
+        q['conditions[]'] = undefined;
+        page = 0;
+        continue;
+      }
+      throw e;
+    }
+    const items = r.items || [];
+    read += items.length;
+    items.forEach((it) => {
+      if (seen[it.id] || isSerial(it)) return;
+      seen[it.id] = true;
+      const votes = it.imdb_votes || 0;
+      if ((it.imdb_rating || 0) >= GOOD_MIN_IMDB && (it.year || 0) >= from && (votes === 0 || votes >= GOOD_MIN_VOTES)) kept.push(it);
+    });
+    const pages = r.pagination && r.pagination.total ? r.pagination.total : 1;
+    if (!items.length || page >= pages) break;
+  }
+  kept.sort((a, b) => (b.imdb_rating || 0) - (a.imdb_rating || 0) || (b.imdb_votes || 0) - (a.imdb_votes || 0));
+  log('good recent: ' + from + '-' + to + ' read ' + read + ', kept ' + kept.length + (kept.length ? ', top ' + kept[0].title + ' ' + kept[0].imdb_rating : ''));
+  return kept.slice(0, GOOD_MAX);
 }
 
 /**

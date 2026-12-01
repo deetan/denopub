@@ -45,6 +45,7 @@ export interface Item {
   posters?: Posters;
   imdb?: number;
   imdb_rating?: number;
+  imdb_votes?: number;
   kinopoisk_rating?: number;
   genres?: Named[];
   quality?: number;
