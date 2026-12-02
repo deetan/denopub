@@ -146,6 +146,12 @@ Google TV. One user, remote-only, built for "resume what I'm watching in one cli
   found → kino.pub `items/similar`. Log: `similar <imdb>: imdb N -> kino.pub M`. 110 dp posters; OK
   opens that title's card (Back returns). Movies: last block, the page scrolls (`verticalScroll`) to
   reach it. Serials: the last item of the episode `LazyColumn` (a lazy list can't sit in a scroll); while it has focus the header, actions and trailers fold away (the list's height under them was too small and cut the row off).
+- **«Оригинал и версии»** (title card, owner 2026-12-02: US Ghosts → the BBC original, Big Bang →
+  Young Sheldon, The Office UK/US, Perfect Strangers' 30 remakes): IMDb `connections` filtered to
+  remake_of / remade_as / version_of / spin_off(_from) / follows / followed_by (`ImdbClient.related`; a
+  remake also gets its original's other versions, one more call), films/series only, found on kino.pub
+  by `kinopubFor` (original title, then IMDb's English title). Caption = relation · year. Right above
+  «Похожие» (serials: also folds the header while focused). Log: `related <imdb>: imdb N -> kino.pub M`.
 - **IMDb rating** (`data/api/ImdbRater.kt`, `ui/common/RateDialog.kt`): the owner's own rating is
   read from public GraphQL (`title.userRating(userId: "ur0218725")`); writes go to his **movies
   service** (`~/Projects/movies`, `github.com/deetan/movies`, `POST den.tanaev.su/movies/api/rate`

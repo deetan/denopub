@@ -143,6 +143,27 @@ fun DetailsScreen(
             .filter(::ok).distinctBy { s -> s.id }.take(24)
     }
 
+    // «Оригинал и версии»: IMDb connections (original ↔ remakes/national versions, spin-offs,
+    // prequel/sequel), each found on kino.pub like «Похожие»; captions say how it's related.
+    var related by remember { mutableStateOf<List<Pair<Item, String>>>(emptyList()) }
+    LaunchedEffect(item?.imdb != null) {
+        val cur = item ?: return@LaunchedEffect
+        val links = cur.imdb?.let { c.imdb.related(it) }.orEmpty()
+        if (links.isEmpty()) return@LaunchedEffect
+        val found = arrayOfNulls<Pair<Item, String>>(links.size)
+        kotlinx.coroutines.coroutineScope {
+            links.forEachIndexed { i, l ->
+                launch {
+                    found[i] = c.recs.kinopubFor(l.tconst, l.title, l.year, l.alt)
+                        ?.takeIf { s -> s.id != id && !s.type.equals("3D", true) }?.let { s -> s to l.kind }
+                    related = found.filterNotNull().distinctBy { p -> p.first.id }
+                }
+            }
+        }
+        c.recs.saveMapping()
+        android.util.Log.i("denopub", "related ${cur.imdb}: imdb ${links.size} -> kino.pub ${related.size}")
+    }
+
     // Set by a "mark watched" write; once the re-read item is fully watched, offer an IMDb rating
     // (always — if he rated it before, the dialog shows that rating and Back keeps it).
     var rateIfDone by remember { mutableStateOf(false) }
@@ -219,7 +240,8 @@ fun DetailsScreen(
     // the header, too little for a poster row — it was cut off at the bottom. While focus is in
     // «Похожие» the header, actions and trailers fold away so the whole row shows.
     var similarFocused by remember { mutableStateOf(false) }
-    val folded = similarFocused && it.seasons.isNotEmpty()
+    var relatedFocused by remember { mutableStateOf(false) }
+    val folded = (similarFocused || relatedFocused) && it.seasons.isNotEmpty()
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize()
@@ -382,11 +404,17 @@ fun DetailsScreen(
                             },
                         )
                     }
+                    if (related.isNotEmpty()) item("related") {
+                        RelatedRow(related, onOpen, Modifier.padding(top = 16.dp).onFocusChanged { f -> relatedFocused = f.hasFocus })
+                    }
                     if (similar.isNotEmpty()) item("similar") {
                         SimilarRow(similar, onOpen, Modifier.padding(top = 16.dp).onFocusChanged { f -> similarFocused = f.hasFocus })
                     }
                 }
-            } else if (similar.isNotEmpty()) SimilarRow(similar, onOpen)
+            } else {
+                if (related.isNotEmpty()) RelatedRow(related, onOpen)
+                if (similar.isNotEmpty()) SimilarRow(similar, onOpen)
+            }
         }
         message?.let {
             Text(
@@ -401,19 +429,28 @@ fun DetailsScreen(
 
 /** «Похожие»: kino.pub's similar titles as small posters; OK opens that title's card. */
 @Composable
-private fun SimilarRow(items: List<Item>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
+private fun SimilarRow(items: List<Item>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) =
+    PosterRow("Похожие", items.map { s -> s to listOfNotNull(s.year?.toString(), s.imdbRating?.let { r -> "IMDb %.1f".format(r) }).joinToString(" · ") }, onOpen, modifier)
+
+/** «Оригинал и версии»: caption = how it's related («оригинал · 2019», «спин-офф · 2017»). */
+@Composable
+private fun RelatedRow(items: List<Pair<Item, String>>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) =
+    PosterRow("Оригинал и версии", items.map { (s, kind) -> s to listOfNotNull(kind, s.year?.toString()).joinToString(" · ") }, onOpen, modifier)
+
+@Composable
+private fun PosterRow(title: String, items: List<Pair<Item, String>>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Похожие", style = MaterialTheme.typography.titleMedium, color = K.text)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = K.text)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(K.cardGap),
             // Room for the focus zoom.
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         ) {
-            items(items, key = { s -> s.id }) { s ->
+            items(items, key = { p -> p.first.id }) { (s, caption) ->
                 dev.dt.kinopub.ui.common.PosterCard(
                     title = splitTitle(s.title).first,
                     image = s.posters?.medium,
-                    subtitle = listOfNotNull(s.year?.toString(), s.imdbRating?.let { r -> "IMDb %.1f".format(r) }).joinToString(" · "),
+                    subtitle = caption,
                     onClick = { onOpen(s.id) },
                     width = 110.dp,
                     serial = s.isSerial,

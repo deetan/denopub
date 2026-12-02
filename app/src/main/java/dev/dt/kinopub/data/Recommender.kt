@@ -179,10 +179,21 @@ class Recommender(
      * The kino.pub title for an IMDb one (search by [title], match by IMDb id), cached for good
      * (misses retried after a week); null when kino.pub doesn't have it. 429s back off 4/8/12 s.
      */
-    suspend fun kinopubFor(tconst: String, title: String, year: Int?): Item? {
+    suspend fun kinopubFor(tconst: String, title: String, year: Int?, alt: String? = null): Item? {
         val now = System.currentTimeMillis()
         mapped[tconst]?.let { if (it.item != null || now - it.at < REMAP_MISS_MS) return it.item }
         val num = tconst.removePrefix("tt").toLongOrNull() ?: return null
+        // A foreign original title ("Gromkaya svyaz", "Teleioi xenoi") rarely finds anything on
+        // kino.pub; IMDb's English title is the second try.
+        if (alt != null && alt != title) {
+            search(tconst, num, title, year, now)?.let { return it }
+            mapped.remove(tconst)
+            return search(tconst, num, alt, year, now)
+        }
+        return search(tconst, num, title, year, now)
+    }
+
+    private suspend fun search(tconst: String, num: Long, title: String, year: Int?, now: Long): Item? {
         var found: List<Item>? = null
         for (attempt in 0..3) {
             val r = lookupGate.withPermit { runCatching { api.search(title).items } }
