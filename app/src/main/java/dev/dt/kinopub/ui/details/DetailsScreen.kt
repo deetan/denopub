@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -214,6 +215,11 @@ fun DetailsScreen(
         )
     }
 
+    // Serials: the episode list (with «Похожие» as its last item) only gets the height left under
+    // the header, too little for a poster row — it was cut off at the bottom. While focus is in
+    // «Похожие» the header, actions and trailers fold away so the whole row shows.
+    var similarFocused by remember { mutableStateOf(false) }
+    val folded = similarFocused && it.seasons.isNotEmpty()
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize()
@@ -223,6 +229,7 @@ fun DetailsScreen(
                 .padding(horizontal = K.screenPadH, vertical = K.screenPadV),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (!folded) {
             // Header: poster + facts + plot
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 AsyncImage(
@@ -329,6 +336,7 @@ fun DetailsScreen(
                     }
                 }
             }
+            }
 
             // Seasons → episodes
             if (it.seasons.isNotEmpty()) {
@@ -374,7 +382,9 @@ fun DetailsScreen(
                             },
                         )
                     }
-                    if (similar.isNotEmpty()) item("similar") { SimilarRow(similar, onOpen, Modifier.padding(top = 16.dp)) }
+                    if (similar.isNotEmpty()) item("similar") {
+                        SimilarRow(similar, onOpen, Modifier.padding(top = 16.dp).onFocusChanged { f -> similarFocused = f.hasFocus })
+                    }
                 }
             } else if (similar.isNotEmpty()) SimilarRow(similar, onOpen)
         }

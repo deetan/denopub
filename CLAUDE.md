@@ -145,7 +145,7 @@ Google TV. One user, remote-only, built for "resume what I'm watching in one cli
   the rows; titles kino.pub lacks are skipped; posters appear as they match). No IMDb id or nothing
   found → kino.pub `items/similar`. Log: `similar <imdb>: imdb N -> kino.pub M`. 110 dp posters; OK
   opens that title's card (Back returns). Movies: last block, the page scrolls (`verticalScroll`) to
-  reach it. Serials: the last item of the episode `LazyColumn` (a lazy list can't sit in a scroll).
+  reach it. Serials: the last item of the episode `LazyColumn` (a lazy list can't sit in a scroll); while it has focus the header, actions and trailers fold away (the list's height under them was too small and cut the row off).
 - **IMDb rating** (`data/api/ImdbRater.kt`, `ui/common/RateDialog.kt`): the owner's own rating is
   read from public GraphQL (`title.userRating(userId: "ur0218725")`); writes go to his **movies
   service** (`~/Projects/movies`, `github.com/deetan/movies`, `POST den.tanaev.su/movies/api/rate`
