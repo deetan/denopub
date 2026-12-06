@@ -25,7 +25,7 @@ class NotAuthorizedException : IOException("Not authorized")
 class KinopubApi(
     private val http: OkHttpClient,
     private val tokens: TokenStore,
-) {
+) : KinopubService {
     val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
     private val refreshLock = Mutex()
 
@@ -67,12 +67,12 @@ class KinopubApi(
 
     // ---------- Content ----------
 
-    suspend fun item(id: Long): Item = get<ItemResponse>("items/$id").item
+    override suspend fun item(id: Long): Item = get<ItemResponse>("items/$id").item
     /** Docs say `items/fresh`; some live clients see only `items/new`. Try both. */
-    suspend fun fresh(type: String, page: Int = 1): ItemsResponse =
+    override suspend fun fresh(type: String, page: Int): ItemsResponse =
         runCatching { get<ItemsResponse>("items/fresh", "type" to type, "page" to page) }
             .getOrElse { get("items/new", "type" to type, "page" to page) }
-    suspend fun hot(type: String): ItemsResponse = get("items/hot", "type" to type)
+    override suspend fun hot(type: String): ItemsResponse = get("items/hot", "type" to type)
     suspend fun popular(type: String): ItemsResponse = get("items/popular", "type" to type)
     /** kino.pub's own trailer: a short-lived HLS link. Response shape varies (object or array). */
     suspend fun trailerUrl(id: Long): String? = runCatching {
@@ -86,62 +86,62 @@ class KinopubApi(
             ?.takeIf { it.startsWith("http") }
     }.getOrNull()
 
-    suspend fun search(q: String): ItemsResponse = get("items/search", "q" to q, "perpage" to 30)
+    override suspend fun search(q: String): ItemsResponse = get("items/search", "q" to q, "perpage" to 30)
     /** kino.pub's own "similar titles" for an item. */
     suspend fun similar(id: Long): List<Item> = get<ItemsResponse>("items/similar", "id" to id).items
 
     // ---------- Watching ----------
 
     /** `subscribed` splits serials into two disjoint lists; we want both. */
-    suspend fun watchingSerials(): List<WatchingSerial> =
+    override suspend fun watchingSerials(): List<WatchingSerial> =
         get<WatchingSerialsResponse>("watching/serials", "subscribed" to 1).items.map { it.copy(subscribed = true) } +
             get<WatchingSerialsResponse>("watching/serials", "subscribed" to 0).items
-    suspend fun watchingMovies(): List<WatchingMovie> =
+    override suspend fun watchingMovies(): List<WatchingMovie> =
         get<WatchingMoviesResponse>("watching/movies").items
-    suspend fun watching(id: Long): WatchingInfo =
+    override suspend fun watching(id: Long): WatchingInfo =
         get<WatchingInfoResponse>("watching", "id" to id).item
-    suspend fun history(page: Int = 1): List<HistoryEntry> =
+    override suspend fun history(page: Int): List<HistoryEntry> =
         get<HistoryResponse>("history", "page" to page, "perpage" to 50).history
 
     /** [video] is the episode/part number, [season] only for serials. */
-    suspend fun markTime(id: Long, video: Int, timeSec: Int, season: Int? = null) {
+    override suspend fun markTime(id: Long, video: Int, timeSec: Int, season: Int?) {
         get<Unit>("watching/marktime", "id" to id, "video" to video, "time" to timeSec, "season" to season)
     }
     /**
      * Idempotent watched/unwatched: `status=1|0` turns the toggle into a set.
      * [video] null + [season] set = whole season; both null (movies) = every part.
      */
-    suspend fun setWatched(id: Long, watched: Boolean, season: Int? = null, video: Int? = null) {
+    override suspend fun setWatched(id: Long, watched: Boolean, season: Int?, video: Int?) {
         get<Unit>("watching/toggle", "id" to id, "season" to season, "video" to video, "status" to if (watched) 1 else 0)
     }
 
     /** Serials only: kino.pub's "Я смотрю" subscription. Toggles — never retry blindly. */
-    suspend fun toggleWatchlist(id: Long): Boolean {
+    override suspend fun toggleWatchlist(id: Long): Boolean {
         val r = get<ToggleWatchlistResponse>("watching/togglewatchlist", "id" to id)
         val w = r.watching?.toString()?.trim('"')
         return w == "true" || w == "1"
     }
 
     /** Removes the title from kino.pub history, which also drops it from "continue". */
-    suspend fun clearHistory(itemId: Long) {
+    override suspend fun clearHistory(itemId: Long) {
         post<Unit>(url("history/clear-for-item", "id" to itemId), emptyMap())
     }
 
     // ---------- Bookmarks (wishlist lives in a folder) ----------
 
-    suspend fun bookmarkFolders(): List<BookmarkFolder> =
+    override suspend fun bookmarkFolders(): List<BookmarkFolder> =
         get<BookmarkFoldersResponse>("bookmarks").items
-    suspend fun bookmarkItems(folder: Long, page: Int = 1): ItemsResponse =
+    override suspend fun bookmarkItems(folder: Long, page: Int): ItemsResponse =
         get("bookmarks/$folder", "page" to page)
-    suspend fun createBookmarkFolder(title: String): BookmarkFolder? =
+    override suspend fun createBookmarkFolder(title: String): BookmarkFolder? =
         post<BookmarkFolderCreated>(url("bookmarks/create"), mapOf("title" to title)).folder
-    suspend fun itemFolders(item: Long): List<BookmarkFolder> =
+    override suspend fun itemFolders(item: Long): List<BookmarkFolder> =
         get<ItemFoldersResponse>("bookmarks/get-item-folders", "item" to item).folders
-    suspend fun removeBookmark(item: Long, folder: Long) {
+    override suspend fun removeBookmark(item: Long, folder: Long) {
         val r = post<kotlinx.serialization.json.JsonElement>(url("bookmarks/remove-item"), mapOf("item" to "$item", "folder" to "$folder"))
         android.util.Log.i("denopub", "bookmarks/remove-item $item from $folder -> $r")
     }
-    suspend fun addBookmark(item: Long, folder: Long) {
+    override suspend fun addBookmark(item: Long, folder: Long) {
         post<Unit>(url("bookmarks/add"), mapOf("item" to "$item", "folder" to "$folder"))
     }
 

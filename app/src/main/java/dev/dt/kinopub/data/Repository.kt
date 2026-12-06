@@ -2,9 +2,10 @@ package dev.dt.kinopub.data
 
 import dev.dt.kinopub.data.api.Item
 import dev.dt.kinopub.data.api.KinopubApi
+import dev.dt.kinopub.data.api.KinopubService
 import dev.dt.kinopub.data.api.Video
 import dev.dt.kinopub.data.api.WatchingInfo
-import dev.dt.kinopub.data.prefs.LocalPrefs
+import dev.dt.kinopub.data.prefs.RepoPrefs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -63,10 +64,48 @@ fun isKidsContent(item: Item): Boolean = item.genres.any { g ->
     t.startsWith("мульт") || t.startsWith("детск")
 }
 
+/**
+ * Pure: one title's progress → its Continue card, or null. Unit-tested (R3, R5).
+ * [explicit]: the user started this title here ("Начал смотреть" or played it). Then a title
+ * with no progress yet still gets a card, starting from its first unwatched part/episode —
+ * kino.pub ignores tiny marktime values, so "Начал смотреть" alone left nothing to resume.
+ */
+internal fun resumeEntry(item: Item, info: WatchingInfo, newEpisodes: Int, explicit: Boolean = false, midEpisodeOnly: Boolean = false): ContinueEntry? {
+    val poster = item.posters?.wide ?: item.posters?.big ?: item.posters?.medium
+    if (info.seasons.isNotEmpty()) {
+        val flat = info.seasons.sortedBy { it.number }.flatMap { s ->
+            s.episodes.sortedBy { it.number }.map { s.number to it }
+        }
+        // First episode after the last one touched that is not finished.
+        // marktime stores time without touching status: "in progress" = time > 0, status != 1.
+        val lastTouched = flat.indexOfLast { (_, e) -> e.status == 1 || e.time > 0 }
+        if (lastTouched < 0 && !explicit && newEpisodes == 0) return null // never touched
+        if (midEpisodeOnly && flat.none { (_, e) -> e.time > 0 && e.status != 1 }) return null
+        val next = flat.drop(maxOf(lastTouched, 0)).firstOrNull { (_, e) -> e.status != 1 }
+            ?: return null // fully watched, nothing new
+        val (season, ep) = next
+        val remaining = flat.count { (_, e) -> e.status != 1 }
+        return ContinueEntry(
+            item.id, item.title, poster, isSerial = true,
+            target = ResumeTarget(item.id, season, ep.number, ep.time),
+            durationSec = ep.duration, newEpisodes = newEpisodes, remainingEpisodes = remaining,
+        )
+    }
+    val part = info.videos.firstOrNull { it.status != 1 && (it.status == 0 || it.time > 0) }
+        ?: info.videos.firstOrNull { explicit && it.status != 1 }
+        ?: return null
+    return ContinueEntry(
+        item.id, item.title, poster, isSerial = false,
+        target = ResumeTarget(item.id, null, part.number, part.time),
+        durationSec = part.duration, newEpisodes = 0, remainingEpisodes = 0,
+    )
+}
+
 class Repository(
-    private val api: KinopubApi,
-    private val prefs: LocalPrefs,
+    private val api: KinopubService,
+    private val prefs: RepoPrefs,
     private val cacheDir: java.io.File,
+    private val now: () -> Long = System::currentTimeMillis, // injectable for the 30/120-day tests
 ) {
     private val cacheJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val homeCache get() = java.io.File(cacheDir, "home.json")
@@ -117,7 +156,7 @@ class Repository(
         history.await().forEach { h -> lastWatchedMs.merge(h.item.id, h.lastSeen * 1000, ::maxOf) }
         // kino.pub history can miss titles entirely (Peppa never showed up there), so local
         // playback and "Начал смотреть" stamps count too.
-        val started = prefs.startedAt().filter { (_, ts) -> System.currentTimeMillis() - ts < 30L * 24 * 3600 * 1000 }
+        val started = prefs.startedAt().filter { (_, ts) -> now() - ts < 30L * 24 * 3600 * 1000 }
         val played = prefs.playedAt()
         fun recency(id: Long) = maxOf(lastWatchedMs[id] ?: 0L, started[id] ?: 0L, played[id] ?: 0L)
 
@@ -153,7 +192,7 @@ class Repository(
                     // kino.pub's own "last changed" per episode: a recency signal that history misses.
                     val updatedMs = (info.seasons.flatMap { it.episodes } + info.videos).mapNotNull { it.updated }.maxOrNull()?.times(1000) ?: 0L
                     updated[item.id] = updatedMs
-                    val stale = item.id in midOnly && System.currentTimeMillis() - updatedMs > MID_ONLY_MAX_AGE_MS
+                    val stale = item.id in midOnly && now() - updatedMs > MID_ONLY_MAX_AGE_MS
                     (if (stale) null else resumeEntry(item, info, newCounts[item.id] ?: 0, explicit = item.id in started || item.id in played, midEpisodeOnly = item.id in midOnly))
                         ?.copy(isKids = kids[item.id] == true, lastActivityMs = maxOf(recency(item.id), updatedMs))
                         .also { if (it == null) android.util.Log.i("denopub", "continue: dropped ${item.id} ${item.title} (nothing to resume)") }
@@ -184,42 +223,6 @@ class Repository(
             .awaitAll().mapNotNull { (id, k) -> k?.let { id to it } }.toMap()
         prefs.saveKidsFlags(flags)
         flags.filterValues { it }.keys
-    }
-
-    /**
-     * [explicit]: the user started this title here ("Начал смотреть" or played it). Then a title
-     * with no progress yet still gets a card, starting from its first unwatched part/episode —
-     * kino.pub ignores tiny marktime values, so "Начал смотреть" alone left nothing to resume.
-     */
-    private fun resumeEntry(item: Item, info: WatchingInfo, newEpisodes: Int, explicit: Boolean = false, midEpisodeOnly: Boolean = false): ContinueEntry? {
-        val poster = item.posters?.wide ?: item.posters?.big ?: item.posters?.medium
-        if (info.seasons.isNotEmpty()) {
-            val flat = info.seasons.sortedBy { it.number }.flatMap { s ->
-                s.episodes.sortedBy { it.number }.map { s.number to it }
-            }
-            // First episode after the last one touched that is not finished.
-            // marktime stores time without touching status: "in progress" = time > 0, status != 1.
-            val lastTouched = flat.indexOfLast { (_, e) -> e.status == 1 || e.time > 0 }
-            if (lastTouched < 0 && !explicit && newEpisodes == 0) return null // never touched
-            if (midEpisodeOnly && flat.none { (_, e) -> e.time > 0 && e.status != 1 }) return null
-            val next = flat.drop(maxOf(lastTouched, 0)).firstOrNull { (_, e) -> e.status != 1 }
-                ?: return null // fully watched, nothing new
-            val (season, ep) = next
-            val remaining = flat.count { (_, e) -> e.status != 1 }
-            return ContinueEntry(
-                item.id, item.title, poster, isSerial = true,
-                target = ResumeTarget(item.id, season, ep.number, ep.time),
-                durationSec = ep.duration, newEpisodes = newEpisodes, remainingEpisodes = remaining,
-            )
-        }
-        val part = info.videos.firstOrNull { it.status != 1 && (it.status == 0 || it.time > 0) }
-            ?: info.videos.firstOrNull { explicit && it.status != 1 }
-            ?: return null
-        return ContinueEntry(
-            item.id, item.title, poster, isSerial = false,
-            target = ResumeTarget(item.id, null, part.number, part.time),
-            durationSec = part.duration, newEpisodes = 0, remainingEpisodes = 0,
-        )
     }
 
     // ---------- Wishlist = a kinopub bookmark folder ----------
