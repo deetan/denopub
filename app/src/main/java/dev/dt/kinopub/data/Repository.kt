@@ -101,6 +101,15 @@ internal fun resumeEntry(item: Item, info: WatchingInfo, newEpisodes: Int, expli
     )
 }
 
+/**
+ * One Home row after a reload (R4 vs R6). A failed load keeps the previous row — a sleeping
+ * Chromecast's dead network once wiped Home down to the Sport row. A successful empty load is the
+ * truth (the last wishlist item was removed) unless [emptyMeansFailed]: the fresh/hot catalogue rows
+ * are never really empty, so for them empty still means "didn't load".
+ */
+internal fun <T> homePart(old: List<T>?, loaded: Result<List<T>>, emptyMeansFailed: Boolean = false): List<T> =
+    loaded.getOrNull()?.takeIf { !(emptyMeansFailed && it.isEmpty()) } ?: old.orEmpty()
+
 class Repository(
     private val api: KinopubService,
     private val prefs: RepoPrefs,
@@ -122,19 +131,20 @@ class Repository(
     private var wishlistFolderId: Long? = null
 
     /**
-     * A part that fails — or comes back empty, which is what a sleeping Chromecast's dead network
-     * looks like — keeps its previous content. Once an offline load wiped Home down to the Sport
-     * row and saved that over the cache.
+     * A part that fails keeps its previous content (R6: an offline load once wiped Home down to the
+     * Sport row and saved that over the cache). A part that loads fine but empty is shown empty
+     * (R4: removing the last wishlist item used to bring the old row back). See [homePart];
+     * [continueWatching] throws instead of returning a silently empty list when its checks failed.
      */
     suspend fun home(): HomeData = coroutineScope {
         val prev = cachedHome()
-        suspend fun <T> part(old: List<T>?, load: suspend () -> List<T>): List<T> =
-            runCatching { load() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: old.orEmpty()
+        suspend fun <T> part(old: List<T>?, emptyMeansFailed: Boolean = false, load: suspend () -> List<T>): List<T> =
+            homePart(old, runCatching { load() }, emptyMeansFailed)
         val cont = async { part(prev?.continueWatching) { continueWatching() } }
         val wish = async { part(prev?.wishlist) { wishlist() } }
-        val fm = async { part(prev?.freshMovies) { api.fresh("movie").items } }
-        val fs = async { part(prev?.freshSerials) { api.fresh("serial").items } }
-        val hot = async { part(prev?.hot) { api.hot("movie").items } }
+        val fm = async { part(prev?.freshMovies, emptyMeansFailed = true) { api.fresh("movie").items } }
+        val fs = async { part(prev?.freshSerials, emptyMeansFailed = true) { api.fresh("serial").items } }
+        val hot = async { part(prev?.hot, emptyMeansFailed = true) { api.hot("movie").items } }
         HomeData(cont.await(), wish.await(), fm.await(), fs.await(), hot.await()).also(::saveHome)
     }
 
@@ -177,6 +187,7 @@ class Repository(
         // fall off the two history pages (Foundation, stopped in S3·E1, was missing from the row),
         // while long-dropped shows must not flood it: only those touched in the last 120 days.
         val midOnly = HashSet<Long>()
+        val failed = java.util.concurrent.atomic.AtomicInteger()
         val updated = java.util.concurrent.ConcurrentHashMap<Long, Long>()
         serials.await().filter { !it.subscribed }.forEach { if (candidates.putIfAbsent(it.id, listed.getValue(it.id)) == null) midOnly += it.id }
 
@@ -199,11 +210,17 @@ class Repository(
                     (if (stale) null else resumeEntry(item, info, newCounts[item.id] ?: 0, explicit = item.id in started || item.id in played, midEpisodeOnly = item.id in midOnly))
                         ?.copy(isKids = kids[item.id] == true, lastActivityMs = maxOf(recency(item.id), updatedMs))
                         .also { if (it == null) android.util.Log.i("denopub", "continue: dropped ${item.id} ${item.title} (nothing to resume)") }
-                }.onFailure { android.util.Log.w("denopub", "continue: failed ${item.id} ${item.title}: ${it.message?.take(200)}") }
+                }.onFailure { failed.incrementAndGet(); android.util.Log.w("denopub", "continue: failed ${item.id} ${item.title}: ${it.message?.take(200)}") }
                     .getOrNull()
             }
         }.awaitAll().filterNotNull()
             .sortedByDescending { it.lastActivityMs } // stable: untimed keep candidate order
+            .also { list ->
+                // Nothing to show *because* checks failed (dead network after sleep) is a failed
+                // load, not an empty row: Home keeps the previous one (R6).
+                if (list.isEmpty() && failed.get() > 0)
+                    throw java.io.IOException("continue: ${failed.get()} of ${candidates.size} checks failed, nothing loaded")
+            }
             .also { list ->
                 val fmt = java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.ROOT)
                 list.forEach { e ->
@@ -243,8 +260,9 @@ class Repository(
     suspend fun wishlist(): List<WishlistEntry> {
         val items = api.bookmarkItems(wishlistFolder()).items
         val seen = prefs.seenWishlistIds()
-        // Newest bookmarks first is what the API returns; keep it.
-        return items.map { WishlistEntry(it, isNew = it.id !in seen) }
+        // Newest bookmarks first is what the API returns; keep it. kino.pub can store a title twice
+        // (R4): show it once (duplicate ids would also break the row's LazyRow keys).
+        return items.distinctBy { it.id }.map { WishlistEntry(it, isNew = it.id !in seen) }
     }
 
     suspend fun markWishlistSeen(ids: Collection<Long>) = prefs.markWishlistSeen(ids)

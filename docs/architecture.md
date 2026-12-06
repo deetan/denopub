@@ -24,7 +24,12 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   Flags cached persistently; unknown titles classified in the background after Home renders.
 - **Wishlist** = bookmark folder `Wishlist` (also matches "Хочу посмотреть"), auto-created.
   "New" = not yet focused for 1.5 s on the TV. Removal repeats until `get-item-folders` confirms
-  (kino.pub can store duplicates).
+  (kino.pub can store duplicates); the row shows a duplicated bookmark once (`distinctBy id`).
+- **Home reload** (`Repository.home()` → `homePart`): a row whose load **fails** keeps its previous
+  content (R6, sleeping Chromecast); a row that loads fine but **empty** is shown empty (R4, removing
+  the last wishlist/Continue item). `continueWatching` throws when its list is empty because
+  `/watching` checks failed, so a dead network counts as a failure. Fresh/hot rows are never really
+  empty, so for them empty still means "didn't load".
 - **Recommendations** (`data/Recommender.kt`, `data/api/MoviesRecs.kt`, `AppContainer.recs`): five
   Home rows after the wishlist — «Новинки для вас · Y-3–Y», «Похоже на недавнее», «Смотреть с
   ребёнком», «Вечер вдвоём», «Пересмотреть любимое». **Films only** (owner, 2026-11-07: no series in any row;

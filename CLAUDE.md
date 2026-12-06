@@ -61,11 +61,13 @@ the Natapub home bar.
   unwatched film, reload Home, it is first in «Фильмы». Test: `R3_*`.
 - R4 A wishlist removal sticks (the Formula 1 film came back): removal repeats until
   `get-item-folders` confirms — check: `bookmarks/remove-item … ->` lines, no `wishlist: … still in
-  folder`, the title stays gone after a Home reload.
+  folder`, the title stays gone after a Home reload; removing the last item leaves the row empty.
+  Test: `R4_*`.
 - R5 Half-watched unsubscribed serials touched within 120 days stay on Continue (Foundation) —
   check: `continue: candidates` includes them.
-- R6 Home keeps the previous rows when a part fails or comes back empty (sleeping Chromecast) —
-  check: launch with no network, all rows from `home.json` remain.
+- R6 Home keeps the previous rows when a part **fails** (sleeping Chromecast; Continue throws when its
+  checks failed); a clean empty load is shown empty (R4) — check: launch with no network, all rows
+  from `home.json` remain. Test: `R6_*`.
 - R7 Natapub home bar: Paintings tile first; tiles carry `position` 1..n — check:
   `preview-svc: order:` log and the TV's bar.
 - R8 Weather band is one row; days in `FitRow`, nothing runs off the edge — check with forced
