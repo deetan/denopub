@@ -142,7 +142,7 @@ class Repository(
      * Everything in progress, most recently watched first. History gives the order and the
      * last-touched episode; /watching gives exact per-episode status to pick the resume point.
      */
-    suspend fun continueWatching(limit: Int = 80): List<ContinueEntry> = coroutineScope {
+    suspend fun continueWatching(): List<ContinueEntry> = coroutineScope {
         // One binge can fill a whole history page, so read two.
         val history = async { api.history(1) + runCatching { api.history(2) }.getOrDefault(emptyList()) }
         val serials = async { api.watchingSerials() }
@@ -182,10 +182,10 @@ class Repository(
         val kids = prefs.kidsFlags()
         android.util.Log.i("denopub", "continue: ${candidates.size} candidates: " +
             candidates.values.joinToString { "${it.id}:${it.title.take(16)}" })
-        // All candidates (history + subscriptions + unfinished movies, ~60): capping them cut off
-        // subscriptions without recent history — e.g. a kids' serial — before they were checked.
+        // Every candidate is checked — no cap (R2). A cap of 80 cut off subscriptions without recent
+        // history (Peppa) and, once unsubscribed serials joined, the tail of the list silently.
         // Background lane: ~60 calls at once on every wake-up drew kino.pub's 429 (see KinopubApi.throttled).
-        candidates.values.take(limit).map { item ->
+        candidates.values.map { item ->
             async(dev.dt.kinopub.data.api.KinopubApi.Background) {
                 runCatching {
                     val info = api.watching(item.id)

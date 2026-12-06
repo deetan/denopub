@@ -55,8 +55,7 @@ the Natapub home bar.
 - R1 Continue sorts by last activity (max of history, `startedAt`, `playedAt`, episode `updated`); the
   title just played leads its row (Peppa in «Детям») — check: logcat `continue: order` lines.
 - R2 No Continue candidate is cut by a cap; started/played titles enter the list first — check:
-  every id in `continue: N candidates` gets one `continue: order`/`dropped`/`failed` line (N ≤ 80
-  while `take(limit)` exists — known gap, see decisions).
+  every id in `continue: N candidates` gets one `continue: order`/`dropped`/`failed` line. Test: `R2_*`.
 - R3 «Начал смотреть» puts a title on Continue even with zero progress (the Spider-Man films;
   `explicit` in `resumeEntry`, local stamp for movies) — check: start an unwatched film, reload Home,
   it is first in «Фильмы».
