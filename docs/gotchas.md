@@ -11,8 +11,11 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
 - **A sleeping Chromecast has no network.** An install/launch while it slept made every Home call
   fail, Home saved that empty result over `home.json`, and after wake-up only the Sport row was
   left (focus stranded on «Поиск»). Now `Repository.home()` keeps a part's previous content when
-  it fails *or comes back empty*, and Home reloads on every return to the foreground
-  (`repeatOnLifecycle(STARTED)`, skipping the first start).
+  it fails, and Home reloads on every return to the foreground (`repeatOnLifecycle(STARTED)`,
+  skipping the first start). It once also kept rows that came back *empty* — which brought back the
+  last wishlist item after its removal (R4). Since 2026-12-06 only a failure keeps the old row; the
+  sleeping-network case is a failure because `continueWatching` throws when its `/watching` checks
+  failed and left nothing. Fresh/hot rows still treat empty as failed. Guarded by `R4_*`/`R6_*` tests.
 - **kino.pub can answer with an HTML page** (2026-11-08: nginx "404 Not Found" on the overnight token
   refresh; the title card printed the raw kotlinx "Unexpected JSON token… <html>" error and never
   retried). `KinopubApi.exec` now turns any HTML body into «kino.pub не отвечает (HTTP n)», and the

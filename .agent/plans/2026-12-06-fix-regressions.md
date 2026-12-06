@@ -1,6 +1,6 @@
 # Plan: fix-regressions
 
-plan-status: active
+plan-status: parked
 created: 2026-12-06
 
 **Goal:** the three known regression gaps (R2 cap, R3 30-day expiry, R4-vs-R6 empty row) are fixed,

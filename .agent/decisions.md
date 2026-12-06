@@ -42,6 +42,8 @@ Continue, the wishlist or the Natapub home bar, re-read this list and run the ch
   see Log) (a launch while the Chromecast
   slept left only the Sport row). Rule: `Repository.home()` keeps a part's previous content when it
   fails or comes back empty; Home reloads on every return to the foreground. Fix: e0867e3.
+  (2026-12-06: "or comes back empty" dropped for Continue and the wishlist — a clean empty load is
+  shown empty, a failed one keeps the row; see Log "Regression gaps fixed".)
 - **R7 — Natapub home bar: the Paintings tile is first.** Owner, 2026-11-21: "Круто, но поставь в
   начало ))" — then "Пока последняя (((((". Rule: the section and every tile carry `position` 1..n
   (`positioned()` in `tizen/natapub/src/preview.ts`); reordering the sent list does nothing on
@@ -183,3 +185,11 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Tests: JVM unit tests in `app/src/test`, one per testable rule, named `R<n>_…`; R7 (TypeScript)
   and R9 (a working rule) have none.
 - Why: each gap let a reported regression (Peppa, Spider-Man, Formula 1) come back.
+
+### 2026-12-06 — fix-regressions plan parked on the TV step
+- Source: agent run of `.agent/plans/2026-12-06-fix-regressions.md`.
+- Decision: code, tests (24, `./gradlew test`) and docs are in `main`; the plan is `parked`, not
+  shipped, because CLAUDE.md's Done includes the TV and adb could not reach it (device `offline`, no
+  mDNS service). Resume: `scripts/tv.sh deploy` after the `dumpsys audio` check, then logcat
+  `continue:` / `wishlist:` lines; check that focus lands sensibly when the last wishlist card is
+  removed (the row now disappears). Then set the plan to `shipped`.
