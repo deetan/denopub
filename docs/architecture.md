@@ -1,0 +1,171 @@
+# Architecture — denopub (Android)
+
+How the Android app works, module by module. Moved from `CLAUDE.md` ("Mental model") on 2026-12-06.
+Sport row: [sport.md](sport.md). Paintings screensaver + weather band: [screensaver.md](screensaver.md).
+Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `tizen/natapub/README.md`.
+
+- **kino.pub is the source of truth** for progress, watched status and the wishlist. The TV
+  keeps only what the API has no slot for (`LocalPrefs`): per-title `TrackChoice`, wishlist
+  seen-set, kids/adult genre flags, and the recency stamps `startedAt` / `playedAt`.
+- **Home Continue = three rows**: Сериалы / Фильмы / Детям (`HomeData.continueSerials/Movies/Kids`).
+  `Repository.continueWatching` builds candidates from: local `playedAt`/`startedAt` titles, then
+  `/v1/history` (2 pages), subscribed serials (`watching/serials?subscribed=1`), unfinished movies
+  (`watching/movies`), and **unsubscribed** serials (`subscribed=0`) — those only with a half-watched
+  episode touched in the last 120 days (Foundation, last seen 3 months back, had fallen off the row). **Every** candidate is checked with `/v1/watching?id=` (no caps — a cap once
+  dropped Peppa) and turned into a resume point by `resumeEntry`: first unfinished episode at/after
+  the last touched one; for titles started explicitly here (`explicit=true`) a card appears even
+  with zero progress. Sort key `lastActivityMs` = max(history last_seen, startedAt, playedAt, newest episode `updated`
+  from `/v1/watching`),
+  newest first. **kino.pub history is unreliable for recency** (it never listed Peppa), hence the
+  local stamps; `playedAt` is refreshed on every progress save and cleared only by
+  "Убрать из «Продолжить»".
+- **Kids** = any genre starting with "мульт" or "детск" ("Семейный", "Аниме" deliberately excluded).
+  Flags cached persistently; unknown titles classified in the background after Home renders.
+- **Wishlist** = bookmark folder `Wishlist` (also matches "Хочу посмотреть"), auto-created.
+  "New" = not yet focused for 1.5 s on the TV. Removal repeats until `get-item-folders` confirms
+  (kino.pub can store duplicates).
+- **Recommendations** (`data/Recommender.kt`, `data/api/MoviesRecs.kt`, `AppContainer.recs`): five
+  Home rows after the wishlist — «Новинки для вас · Y-3–Y», «Похоже на недавнее», «Смотреть с
+  ребёнком», «Вечер вдвоём», «Пересмотреть любимое». **Films only** (owner, 2026-11-07: no series in any row;
+  a series may still be the reason, «как «Сёгун»»): the TV no longer reads the service's series list,
+  and kino.pub `isSerial` items are dropped from every pool. Source = the owner's movies service
+  `GET /movies/api/recommendations` (scored from his IMDb ratings, with reasons; keyless, `x-imdb-user`),
+  bucketed by IMDb genres/year (kids: Family/Animation, or Adventure+Fantasy without Action — Life of Pi
+  yes, Spider-Man no — never Horror/Thriller/Crime/War; couple: Romance or Comedy, no Animation/Family/
+  Horror/Documentary/War); "similar" = kino.pub
+  `items/similar` of the last 4 history titles; rewatch = his 9–10★ "like" seeds, **films only** (owner: nobody rewatches Game of Thrones / The
+  Office), ≥ 5 years old, not rated on IMDb in the last 3 years (`/api/recent` dates) and not in recent
+  kino.pub history. IMDb → kino.pub by
+  `items/search` on the English title + matching `imdb` id, cached forever (misses retried after 7 days). Searches run 2 at a time with 4/8/12 s
+  back-off on kino.pub's 429 "Rate limit exceeded" (5 parallel got 101 × 429 on the first build); a
+  build with failed lookups rebuilds after 1 h instead of 12.
+  Titles watched/started on kino.pub (`/watching` any status 1 or time > 0, plus history) are dropped.
+  Pools (≤ 200; the service keeps 1000 movies + 400 series; the TV reads the 1000 movies) rebuilt ≤ every 12 h in `appScope`, cached in `filesDir/recs.json`; the screen shows a
+  weighted shuffle of 20 per row (new daily). **Every row ends with a «↻ Другие» card** (`MoreCard`, no ↻ by the title; OK refreshes and focus jumps to the row's first card; `Recommender.refreshRow` →
+  `RecsState.refreshed`): what's on screen there joins that row's `seen` set and the next pick comes
+  from the rest, until the pool runs dry (then `seen` resets); also rebuilds if > 3 h old. A title
+  belongs to the first row whose pool has it (`owner` map), so rows never repeat each other and one
+  row's ↻ leaves the others unchanged. The card caption is the reason (person / «как X» / «ваша ★N»). Every Home start
+  also asks the service for its `computedAt` (`limit=1`); if it moved since the rows were built
+  (the service recomputes 2 min after a rating, after a sync that changed ratings, and nightly), the
+  TV rebuilds. A service snapshot older than 7 days triggers `POST /api/recommendations/compute`. Long-press a rec card → «Убрать из рекомендаций» (or «Вернуть»): hidden locally
+  (`RecsCache.dismissed`; the card stays with an «УБРАНО» badge until the next shuffle, so focus never
+  vanishes) and `POST|DELETE /api/recommendations/tt…/dismiss` — the service excludes it, trusts its seed
+  title/people/genres less and recomputes. `recs:` log lines explain it.
+- **Every user action writes to kino.pub**: watched = `watching/toggle?status=1|0` (episode,
+  season, all seasons); "Начал смотреть" = `togglewatchlist` (serials) / `marktime` + local stamp
+  (movies — kino.pub ignores a 1-second marktime, so the local stamp is what makes it show);
+  "Убрать из «Продолжить»" = `history/clear-for-item` + unsubscribe + clear local stamps.
+- **Playback** (`PlayerController`, an AndroidViewModel owning ExoPlayer for a session that spans
+  episodes): file = highest `h` ≤ `TrackChoice.maxHeight` (HEVC preferred at equal height), URL
+  hls4 → hls → http, player pinned to the chosen quality (`setForceHighestSupportedBitrate`).
+  **Buffering** (`ui/player/Buffering.kt`, owner 2026-11-22: short freezes on kino.pub lag): up to
+  3 min ahead capped at 256 MB (stock was 50 s / ~130 MB ≈ 25–30 s of pinned 4K; `largeHeap` in the
+  manifest — ExoPlayer's buffer is Java heap), 10 s re-buffer after a stall (stock 5 s), segments over
+  `AppContainer.media` (8 s connect/read timeout — the API client's 30 s let a stalled read drain the
+  buffer) with 8 retries. Trailers/live use the same source factory, stock buffer. `buffer:` log lines:
+  stall (position, ahead, net), resume time, load errors, segment loads > 4 s.
+  **Voiceovers**: hls4 repeats every voice once per quality (GROUP-ID audio2160/1080/720/480), so
+  ExoPlayer has one audio *TrackGroup per voiceover* with a copy per quality — an option is a
+  group; overrides select the whole group; kino.pub `audios[]` metadata is matched by the "NN."
+  prefix of the rendition NAME. Subtitles: sideloaded `SubtitleConfiguration`s, ordered
+  remembered → RU → EN → rest. Picks are saved per title and re-applied on every episode.
+- **Progress**: `marktime` every 30 s, on pause and on exit (via `AppContainer.appScope`); a deliberate
+  pause writes even at 1 s (other saves skip the first 5 s). All progress writes go out one at a time
+  in order (`PlayerController.write`, a Mutex) so a late marktime can't overtake the watched toggle;
+  `toggle?status=1` at the end, then auto-advance (crossing seasons).
+- **Player overlay levels** (rule: ↓ reveals the next level, ↑ hides the current one):
+  NONE → ↑ FINE **mode** (pauses at once, no pause sign; top bar; ← → frame-step with EXACT seeks). ↓ / Back
+  resume if it was playing when ↑ was pressed (`fineResume`). Sticky: only ↓, OK (play/pause — returns to plain watching, no bar) or
+  Back leave it; the bar hides after 3 s idle (`fineBar`) and returns on the next ← →/↑ ·
+  NONE → ↓ OSD (seek bar with white position marker + stats line, **no hint text**; ← → scrub
+  shows just the bar + target time — no preview frame, owner's call — commits ~0.9 s after
+  key-up or on OK) → ↓ TRACKS panel: top row «Серии» = previous + next episode as 16:9 stills
+  (S·E · title · progress line; first episode → only next, last → only previous), focused on
+  the next one; then voiceover / subtitles / quality; ↑ from the top row → OSD. **Long-press an
+  episode card** → that row becomes «Все серии» (every episode across seasons, current focused;
+  OK plays, Back returns) — same held-OK guard as `ActionMenu`. Switching episodes
+  (`PlayerController.playEpisode`, also media ⏭) saves the left episode's time and does **not**
+  mark it watched; the target resumes from this session's `savedSec` or kino.pub's unfinished
+  time. Only playing to the end marks watched — or leaving it in its credits (`inCredits`: known credits
+  segment, else last 5 % / last minute; owner 2026-11-14: switched from the credits, Continue went back). Focus must land in the panel at once: `TracksPanel` retries `requestFocus`
+  until `hasFocus()` (it used to "succeed" while the panel was still expanding and cost an extra
+  press). Panel open/close is ONE `expandVertically`/`shrinkVertically` — no outer
+  `animateContentSize`, which lagged and made the bar "fall" after the panel vanished.
+  NONE → ← → = **quick jump**: seeks at once and shows a thin seek bar at the bottom with
+  the signed distance this burst moved above it («−12 с», «+1 мин 30 с»; owner asked for it 2026-11-07,
+  replacing the earlier "no text at all"). Step grows by step count within a burst (presses < 1.5 s
+  apart, or a hold throttled to one step per 220 ms), kept gentle, max 3 min: 2 s ×3 → 5 s ×3 →
+  10 s ×4 → 30 s ×4 → 1 min ×4 → 2 min ×4 → 3 min (`jumpStepMs`). Media ⏪/⏩ do the same.
+  OK = pause/resume only: a big ❚❚ over a dimmed picture fades after 1.2 s into a small
+  top-right badge. Pauses caused by frame stepping show **no** pause sign (it's a still frame
+  you're studying) — tracked by `userPaused`; pause state comes from `playWhenReady`, not
+  `isPlaying` (buffering after a seek isn't "playing"). OSD scrub steps grow with hold time
+  10 s → 30 s → 1 min → 2 min → 5 min; fine 0.5 → 1 → 2 → 5 s. Overlays slide/fade
+  (`AnimatedVisibility`). Back: panel → OSD, scrub → cancel, else exit.
+- **Title card** (`DetailsScreen`): poster, facts, Russian plot (kino.pub) + English plot (IMDb) —
+  the plot block is focusable, OK opens the full text; action row (play/resume, wishlist,
+  "Начал смотреть"/"Смотрю ✓", watched); trailer chips (kino.pub `items/trailer` + IMDb trailers/
+  teasers via `data/api/ImdbClient.kt`, unofficial GraphQL `caching.graphql.imdb.com` — imdb.com
+  HTML is behind an anti-bot wall) played in `TrailerScreen`; season chips and episode rows.
+  Long-press: episode → toggle watched; season chip → toggle the whole season.
+  **«Похожие»** (owner, 2026-11-07): IMDb's "More like this" (`ImdbClient.moreLikeThis`, GraphQL
+  `moreLikeThisTitles`, 24, IMDb's order — the owner prefers it to kino.pub's), each found on kino.pub
+  by `Recommender.kinopubFor` (same search + IMDb-id match and the same persistent `recs.json` map as
+  the rows; titles kino.pub lacks are skipped; posters appear as they match). No IMDb id or nothing
+  found → kino.pub `items/similar`. Log: `similar <imdb>: imdb N -> kino.pub M`. 110 dp posters; OK
+  opens that title's card (Back returns). Movies: last block, the page scrolls (`verticalScroll`) to
+  reach it. Serials: the last item of the episode `LazyColumn` (a lazy list can't sit in a scroll); while it has focus the header, actions and trailers fold away (the list's height under them was too small and cut the row off).
+- **«Оригинал и версии»** (title card, owner 2026-12-02: US Ghosts → the BBC original, Big Bang →
+  Young Sheldon, The Office UK/US, Perfect Strangers' 30 remakes): IMDb `connections` filtered to
+  remake_of / remade_as / version_of / spin_off(_from) / follows / followed_by (`ImdbClient.related`; a
+  remake also gets its original's other versions, one more call), films/series only, found on kino.pub
+  by `kinopubFor` (original title, then IMDb's English title). Caption = relation · year. Right above
+  «Похожие» (serials: also folds the header while focused). Log: `related <imdb>: imdb N -> kino.pub M`.
+- **IMDb rating** (`data/api/ImdbRater.kt`, `ui/common/RateDialog.kt`): the owner's own rating is
+  read from public GraphQL (`title.userRating(userId: "ur0218725")`); writes go to his **movies
+  service** (`~/Projects/movies`, `github.com/deetan/movies`, `POST den.tanaev.su/movies/api/rate`
+  with `x-imdb-user` + `x-rate-key`). That server keeps the IMDb session cookie encrypted — never
+  copy cookies to the TV. The TV's device key (DataStore `local` → `imdb_rate_key`) comes from
+  claiming a pairing code (`/api/rating/claim`, code from the site's *Ratings & sync → Add another
+  device*, 8 chars, 10 min); a `DEVICE` error wipes it and asks again. `PlayerController.offerRating`
+  prompts at STATE_ENDED or on Back in the last 10 % of a **movie** (no next part), once per title
+  (`imdb_rate_asked`), only if unrated. Title card button «Оценить на IMDb» / «Моя оценка ★ N».
+  **Marking watched always offers it** (owner, 2026-11-07/08; if rated before, the dialog shows that ★,
+  Back keeps it): Home menus («Отметить просмотренным» / «…весь сериал…», `watchedThenRate`) and the
+  title card (any watched write that leaves the whole title watched — `rateIfDone`, checked on the
+  re-read item). Episode marks that don't finish the title don't ask. **Recommendation long-press
+  menu** has «Оценить на IMDb» / «Моя оценка IMDb ★ N» (rec rows include films he saw elsewhere and
+  never rated); the menu opens at once and the line fills in when IMDb answers (`recMenu(known)`).
+- **Skip intro / credits** (`data/api/SkipSegments.kt`, `PlayerController.loadSegments/skip`,
+  button in `PlayerScreen`): per episode, TheIntroDB + IntroDB by IMDb id (`Item.imdb` is the
+  series id; movies only when single-part). Merge: both present → must overlap (else dropped);
+  intro = earlier start, later end if the ends are ≤ 20 s apart else the earlier; credits = earlier start/earlier end. Dropped if it doesn't fit
+  our file (openings in the first third, credits in the last 30 % and ≤ 8 min). Button only for
+  openings ≥ 20 s / credits ≥ 15 s, visible 8 s (credits 10 s) with no overlay open; while visible
+  OK = skip, otherwise OK pauses as always. Credits skip: post-credits scene (credits end > 30 s
+  before the file end) → seek past the credits; next episode exists → `onEnded()` (watched + next);
+  else seek to the end (→ rating prompt). kino.pub voiceovers are audio tracks over the original
+  video, so the databases' timeline matches (Silo S1E3: IntroDB outro end = file end to 0.5 s).
+  Log line `skip tt…/s/e tidb=… idb=… -> …` explains every decision.
+- **Home** is compact: 92 dp two-column header (title | episode · time left · progress), 160 dp
+  cards with one-line captions → ~3.5 rows visible. Cached on disk (`filesDir/home.json`) and shown
+  instantly; fresh data replaces it. Back: first to the first card, then a second Back within
+  2.5 s exits. Focus returns to the card you left (`HomeViewModel.lastFocusKey`).
+- **Self-update** (`system/Updater.kt`, `ui/home/UpdateButton.kt`, `scripts/release.sh`): GitHub
+  Releases on public `deetan/denopub`; asset `denopub-<name>-<code>.apk`, newer = higher
+  `versionCode` than `BuildConfig.VERSION_CODE`. Checked only from Home (start + each foreground),
+  throttled to 3 h only while nothing is new. Round ↑ left of «Поиск» (full label only when
+  focused — a long label covered the hero's episode info). OK → "unknown apps" grant if missing →
+  download to `cacheDir/update/denopub-<code>.apk` → `PackageInstaller` session with
+  `USER_ACTION_NOT_REQUIRED` + the `UPDATE_PACKAGES_WITHOUT_USER_ACTION` permission = no dialog
+  (without that permission the dialog shows every time; `InstallResultReceiver` still starts it
+  if the system asks) → `UpdatedReceiver` only logs `update: now …` on `MY_PACKAGE_REPLACED` (a
+  relaunch from there is blocked as a background activity start — tested; the TV lands on the
+  launcher). Feed URL =
+  `BuildConfig.UPDATE_URL`, overridable with `-PupdateUrl=…` for a local test.
+- **Series mark**: `PosterCard(serial = true)` puts a quiet «сериал» tag (black 55 %, labelSmall)
+  bottom-left on the poster — wishlist, new/popular rows, search. Films carry none (owner asked for a
+  subtle mark, 2026-11-07).
+- **Focus is the UI.** Every screen requests initial focus on its primary action; lazy rows compose
+  late, so focus requests retry briefly.

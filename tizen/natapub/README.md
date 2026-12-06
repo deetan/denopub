@@ -15,7 +15,7 @@ go through it.
 `runs on: Samsung UE43RU7402UXXH (2019, Tizen 5.0, Chromium 63, armv7), side-loaded`
 
 TV setup (developer mode, Tizen CLI, the no-Samsung-account certificate) is in
-[`../README.md`](../README.md). Behaviour spec = the "Mental model" in the root `CLAUDE.md`.
+[`../README.md`](../README.md). Behaviour spec = the root `docs/architecture.md` (formerly "Mental model" in `CLAUDE.md`).
 
 ## Architecture
 
@@ -139,7 +139,7 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   default), re-applied on every episode. `marktime` every 30 s, on pause and on exit, serialized;
   watched at the end or when switching episodes in the last 5 % / last minute; auto-advance across
   seasons. TV screensaver off while the player is open.
-- **Paintings screensaver** (Android `ArtShow` / `Art.kt` / `Weather.kt`, see the root `CLAUDE.md`).
+- **Paintings screensaver** (Android `ArtShow` / `Art.kt` / `Weather.kt`, see the root `docs/screensaver.md`).
   A Tizen web app can't be the system screensaver, so it runs **inside Natapub**: after 3 minutes
   without a key press on any screen except the player and the login screen (`App.tsx`, `IDLE_MS`)
   an overlay covers the app; the screens stay mounted under it, so any key returns exactly where
