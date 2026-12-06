@@ -88,4 +88,64 @@ class ContinueGuardsTest {
         // Finished titles never come back, explicit or not.
         assertEquals(null, resumeEntry(movieItem(1), moviePart(1, 6000), newEpisodes = 0, explicit = true))
     }
+
+    // ---------- R1: Continue sorts by last activity; the title just played leads its row ----------
+
+    @Test fun R1_titleWithOnlyALocalPlayedStamp_leadsItsRow() = runTest {
+        // Peppa: kino.pub history never lists it; only this app's playedAt knows it was just watched.
+        api.items[999] = serialItem(999, "Peppa Pig")
+        api.watchingInfo[999] = serialSeason(1 to 300, -1 to 0)
+        prefs.played[999] = NOW_MS - 60_000
+        prefs.kids[999] = true
+        val bluey = serialItem(998, "Bluey").also { api.items[998] = it }
+        api.watchingInfo[998] = serialSeason(1 to 300, -1 to 0, updatedSec = (NOW_MS - DAY_MS) / 1000)
+        api.historyPages = mapOf(1 to listOf(history(bluey, NOW_MS - 2 * 3600_000)))
+        prefs.kids[998] = true
+
+        val kids = HomeData(repo.continueWatching(), emptyList(), emptyList(), emptyList(), emptyList()).continueKids
+        assertEquals(listOf("Peppa Pig", "Bluey"), kids.map { it.title })
+    }
+
+    @Test fun R1_sortKeyIsTheLatestOfHistoryStartedPlayedAndUpdated() = runTest {
+        val h = movieItem(1, "by history").also { api.items[1] = it; api.watchingInfo[1] = moviePart(0, 100) }
+        api.historyPages = mapOf(1 to listOf(history(h, NOW_MS - 4 * 3600_000)))
+        api.items[2] = movieItem(2, "by started"); api.watchingInfo[2] = moviePart(-1, 0)
+        prefs.started[2] = NOW_MS - 3 * 3600_000
+        api.items[3] = movieItem(3, "by played"); api.watchingInfo[3] = moviePart(0, 100)
+        prefs.played[3] = NOW_MS - 2 * 3600_000
+        api.addMovieInProgress(4, "by updated", updatedMs = NOW_MS - 1 * 3600_000)
+        api.addSubscribedSerial(5, "no timestamp")
+
+        val list = repo.continueWatching()
+        assertEquals(listOf("by updated", "by played", "by started", "by history", "no timestamp"), list.map { it.title })
+        assertEquals(NOW_MS - 2 * 3600_000, list[1].lastActivityMs)
+    }
+
+    // ---------- R5: half-watched unsubscribed serials within 120 days stay ----------
+
+    private fun unsubscribed(id: Long, title: String, touchedDaysAgo: Long, vararg eps: Pair<Int, Int>) {
+        api.items[id] = serialItem(id, title)
+        api.serials = api.serials + WatchingSerial(id, title, "serial", subscribed = false)
+        api.watchingInfo[id] = serialSeason(*eps, updatedSec = (NOW_MS - touchedDaysAgo * DAY_MS) / 1000)
+    }
+
+    @Test fun R5_halfWatchedUnsubscribedSerial_inside120Days_isOnContinue() = runTest {
+        // Foundation: stopped mid S1·E2 three months ago, gone from the two history pages.
+        unsubscribed(700, "Foundation", touchedDaysAgo = 90, 1 to 3000, 0 to 1200, -1 to 0)
+        val e = repo.continueWatching().single()
+        assertEquals("Foundation", e.title)
+        assertEquals(2, e.target.episode)
+        assertEquals(1200, e.target.startSec)
+    }
+
+    @Test fun R5_halfWatchedUnsubscribedSerial_outside120Days_isNot() = runTest {
+        unsubscribed(701, "Dropped long ago", touchedDaysAgo = 150, 1 to 3000, 0 to 1200, -1 to 0)
+        assertEquals(emptyList<ContinueEntry>(), repo.continueWatching())
+    }
+
+    @Test fun R5_unsubscribedSerialWithoutAHalfWatchedEpisode_isNot() = runTest {
+        // Recently touched, but only whole episodes watched and then left: not "in progress".
+        unsubscribed(702, "Abandoned", touchedDaysAgo = 10, 1 to 3000, -1 to 0)
+        assertEquals(emptyList<ContinueEntry>(), repo.continueWatching())
+    }
 }

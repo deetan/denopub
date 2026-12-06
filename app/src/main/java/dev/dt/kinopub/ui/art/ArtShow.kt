@@ -470,8 +470,7 @@ private fun FitRow(gap: androidx.compose.ui.unit.Dp, content: @Composable () -> 
     androidx.compose.ui.layout.Layout(content) { ms, c ->
         val g = gap.roundToPx()
         val ps = ms.map { it.measure(androidx.compose.ui.unit.Constraints()) }
-        var x = 0
-        val shown = ps.takeWhile { p -> val end = x + p.width; (end <= c.maxWidth).also { if (it) x = end + g } }
+        val shown = ps.take(fitCount(ps.map { it.width }, g, c.maxWidth))
         val w = (shown.sumOf { it.width } + g * (shown.size - 1).coerceAtLeast(0)).coerceAtMost(c.maxWidth)
         val h = shown.maxOfOrNull { it.height } ?: 0
         layout(w, h) {
@@ -479,6 +478,15 @@ private fun FitRow(gap: androidx.compose.ui.unit.Dp, content: @Composable () -> 
             shown.forEach { it.placeRelative(px, (h - it.height) / 2); px += it.width + g }
         }
     }
+}
+
+/**
+ * How many children of [widths], laid out left to right [gap] apart, fit in [maxWidth] whole (R8:
+ * the weather band is one row and nothing runs off the edge). Stops at the first that doesn't fit.
+ */
+internal fun fitCount(widths: List<Int>, gap: Int, maxWidth: Int): Int {
+    var x = 0
+    return widths.takeWhile { w -> val end = x + w; (end <= maxWidth).also { if (it) x = end + gap } }.size
 }
 
 /** Tomorrow's short weekday, «пн». */

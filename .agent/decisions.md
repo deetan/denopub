@@ -38,7 +38,8 @@ Continue, the wishlist or the Natapub home bar, re-read this list and run the ch
 - **R5 — Half-watched serials don't silently fall off Continue** (Foundation). Owner, 2026-10-24:
   "А я вроде бы основание смотрел, а в истории его нету)". Rule: unsubscribed serials with a
   half-watched episode touched in the last 120 days are candidates. Fix: 2f6a7c8.
-- **R6 — Home never replaces good rows with an empty/failed load** (a launch while the Chromecast
+- **R6 — Home never replaces good rows with a failed load** (refined 2026-12-06: *failed*, not *empty* —
+  see Log) (a launch while the Chromecast
   slept left only the Sport row). Rule: `Repository.home()` keeps a part's previous content when it
   fails or comes back empty; Home reloads on every return to the foreground. Fix: e0867e3.
 - **R7 — Natapub home bar: the Paintings tile is first.** Owner, 2026-11-21: "Круто, но поставь в
@@ -55,7 +56,8 @@ Continue, the wishlist or the Natapub home bar, re-read this list and run the ch
   before a test playback and seek back to it afterwards; never send OK/long-press through adb without
   a screenshot first (a blind sequence once marked a whole season watched — HANDOFF).
 
-**Known gaps, 2026-12-06 (found during the rollout; code unchanged, owner to decide):**
+**Known gaps, 2026-12-06 (found during the rollout; code unchanged, owner to decide):** — all three
+closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - R2: `continueWatching(limit = 80)` still does `candidates.values.take(limit)`; since 2f6a7c8 added
   unsubscribed serials, the candidate count can exceed 80 and the tail is cut silently.
 - R3: `startedAt` stamps older than 30 days are ignored, so a film started with «Начал смотреть» and
@@ -169,3 +171,15 @@ Continue, the wishlist or the Natapub home bar, re-read this list and run the ch
   item, Spider-Man missing from Home). Decision: hard rules R1–R9 above + a "Regression guards" list
   in `CLAUDE.md`; diagnostic `continue:` / `bookmarks/remove-item` / `wishlist:` log lines stay
   (they are the only check until tests exist).
+
+### 2026-12-06 — Regression gaps fixed, unit tests added
+- Owner (via the orchestrating session): fix the recurring regressions and add tests that lock them in.
+- Decision: R2 — no cap at all on Continue candidates (`take(80)` removed). R3 — the «Начал смотреть»
+  stamp never expires (the 30-day filter was a sort heuristic from 7672aee; an old stamp just sorts
+  low; «Убрать из «Продолжить»» still clears it). R4 vs R6 — Home keys on *failed*, not *empty*:
+  a row that fails keeps its old content, a row that loads empty is shown empty; Continue throws
+  when it is empty because its `/watching` checks failed (that is the sleeping-Chromecast case);
+  fresh/hot rows still treat empty as failed. Wishlist shows a duplicated bookmark once.
+- Tests: JVM unit tests in `app/src/test`, one per testable rule, named `R<n>_…`; R7 (TypeScript)
+  and R9 (a working rule) have none.
+- Why: each gap let a reported regression (Peppa, Spider-Man, Formula 1) come back.

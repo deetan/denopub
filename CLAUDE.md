@@ -34,7 +34,9 @@ kino.pub is the source of truth for progress, watched status and the wishlist.
 - Logs: `adb -s <tv> logcat -s denopub`. Release is not debuggable (no `run-as`).
 - Release (self-update via public GitHub Releases): `scripts/release.sh` — **ask the owner first**;
   `--dry-run` builds and checks the signature only.
-- No tests yet (no test source set).
+- Tests: `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew test` — JVM unit tests in `app/src/test`
+  (fake kino.pub behind `KinopubService`, fake `RepoPrefs`, fixed clock); one test per regression guard,
+  named after its id (`R2_…`). Run before every commit that touches Continue, Home or the wishlist.
 
 ## Hard rules
 - The TV and the emulator use the owner's **real** kino.pub account: screenshot before every OK /
@@ -48,12 +50,13 @@ kino.pub is the source of truth for progress, watched status and the wishlist.
 - Don't trim the `continue:`, `bookmarks/remove-item`, `wishlist:` log lines — the guards below use them.
 
 ## Regression guards
-Each was fixed, then came back or was reported twice. Owner's words and known code gaps:
-`.agent/decisions.md` R1–R9.
+Each was fixed, then came back or was reported twice. Owner's words: `.agent/decisions.md` R1–R9.
+Tests: `app/src/test/…/data/ContinueGuardsTest.kt` (R1–R3, R5), `HomeGuardsTest.kt` (R4, R6),
+`ui/art/WeatherBandGuardsTest.kt` (R8); R7 and R9 have no unit test.
 Check them whenever you touch `Repository.continueWatching/resumeEntry/home/setWishlisted`, Home, or
 the Natapub home bar.
 - R1 Continue sorts by last activity (max of history, `startedAt`, `playedAt`, episode `updated`); the
-  title just played leads its row (Peppa in «Детям») — check: logcat `continue: order` lines.
+  title just played leads its row (Peppa in «Детям») — check: logcat `continue: order` lines. Test: `R1_*`.
 - R2 No Continue candidate is cut by a cap; started/played titles enter the list first — check:
   every id in `continue: N candidates` gets one `continue: order`/`dropped`/`failed` line. Test: `R2_*`.
 - R3 «Начал смотреть» puts a title on Continue even with zero progress (the Spider-Man films;
@@ -64,15 +67,16 @@ the Natapub home bar.
   folder`, the title stays gone after a Home reload; removing the last item leaves the row empty.
   Test: `R4_*`.
 - R5 Half-watched unsubscribed serials touched within 120 days stay on Continue (Foundation) —
-  check: `continue: candidates` includes them.
+  check: `continue: candidates` includes them. Test: `R5_*`.
 - R6 Home keeps the previous rows when a part **fails** (sleeping Chromecast; Continue throws when its
   checks failed); a clean empty load is shown empty (R4) — check: launch with no network, all rows
   from `home.json` remain. Test: `R6_*`.
 - R7 Natapub home bar: Paintings tile first; tiles carry `position` 1..n — check:
-  `preview-svc: order:` log and the TV's bar.
+  `preview-svc: order:` log and the TV's bar. No unit test (TypeScript, Natapub has no test runner).
 - R8 Weather band is one row; days in `FitRow`, nothing runs off the edge — check with forced
-  two-digit values at 1080p.
+  two-digit values at 1080p. Test: `R8_*` (`fitCount`, the logic inside `FitRow`).
 - R9 Tests on the owner's account leave no trace (position restored, nothing marked by accident).
+  A working rule, not code: no unit test.
 
 ## Agent workflow
 - Durable state lives in `.agent/` (committed): `plans/` (+ `.progress.md` ledgers) and

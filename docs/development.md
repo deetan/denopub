@@ -14,7 +14,13 @@ Build, deploy, logs, emulator, conventions, roadmap and the git workflow. Moved 
 - Logs: `adb -s <tv> logcat -s denopub` (`continue:` lines explain the Continue rows;
   `bookmarks/remove-item` responses; HLS audio dump). Release is not debuggable — no `run-as`.
 - Emulator: AVD `kino_tv` (android-34 android-tv arm64, 1920×1080), logged in to the owner's
-  account. `adb shell input text` can't type Cyrillic. No tests yet.
+  account. `adb shell input text` can't type Cyrillic.
+- Tests: `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew test` (JVM only, no device). They live in
+  `app/src/test`: `Fakes.kt` has an in-memory kino.pub (`FakeKinopub` implements `KinopubService`;
+  `offline` / `watchingFails` simulate a sleeping Chromecast) and `FakePrefs`; `Repository` takes a
+  `now` clock so the 30/120-day windows are exact. Guard tests are named after the rule (`R4_…`).
+  `testOptions.unitTests.isReturnDefaultValues = true` makes `android.util.Log` a no-op there.
+  A new Repository dependency on kino.pub → add it to `KinopubService` and `FakeKinopub`.
 - Add an endpoint: DTO in `data/api/Models.kt` (nullable/defaulted fields; Json ignores unknown
   keys) → method in `KinopubApi` → use from `Repository`. Update `docs/kinopub-api.md` if you
   verified something marked UNVERIFIED.
@@ -35,7 +41,7 @@ Build, deploy, logs, emulator, conventions, roadmap and the git workflow. Moved 
 3. Recommendations from new releases + watch history.
 4. Trim diagnostic logging once stable (see HANDOFF open items) — but **keep the `continue:`,
    `bookmarks/remove-item` and `wishlist:` lines**: they are how the regression guards in `CLAUDE.md`
-   are checked (no unit tests exist yet).
+   are checked on the TV (the unit tests cover the logic, not the live API).
 
 Status 2026-12-06: skip intro/credits (2026-11-05, credits → «Следующая серия ›») and recommendation rows (2026-11-07)
 have shipped; no Telegram wishlist bot or voice search code exists yet.
