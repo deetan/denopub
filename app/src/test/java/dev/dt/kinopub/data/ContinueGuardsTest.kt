@@ -46,4 +46,46 @@ class ContinueGuardsTest {
         assertEquals(101, api.watchingCalls.get())
         assertEquals("Peppa Pig", list.first().title)
     }
+
+    // ---------- R3: «Начал смотреть» puts a title on Continue even with zero progress ----------
+
+    /** A film started with «Начал смотреть» and never played: kino.pub ignored the 1-s marktime. */
+    private fun spiderMan(startedDaysAgo: Long) {
+        api.items[500] = movieItem(500, "Spider-Man")
+        api.watchingInfo[500] = moviePart(status = -1, time = 0)
+        prefs.started[500] = NOW_MS - startedDaysAgo * DAY_MS
+    }
+
+    @Test fun R3_startedMovieWithZeroProgress_isOnContinue() = runTest {
+        spiderMan(startedDaysAgo = 0)
+        api.addMovieInProgress(1, "Older film", updatedMs = NOW_MS - 3 * DAY_MS)
+        val list = repo.continueWatching()
+        assertEquals(listOf("Spider-Man", "Older film"), list.map { it.title })
+        assertEquals(0, list.first().target.startSec)
+    }
+
+    @Test fun R3_startedMovieWithZeroProgress_staysAfter30Days() = runTest {
+        spiderMan(startedDaysAgo = 45)
+        val list = repo.continueWatching()
+        assertEquals(listOf("Spider-Man"), list.map { it.title })
+    }
+
+    @Test fun R3_startedSerialWithZeroProgress_isOnContinue_alsoAfter30Days() = runTest {
+        // Unsubscribed and never played: only the local stamp knows about it.
+        api.items[600] = serialItem(600, "New serial")
+        api.watchingInfo[600] = serialSeason(-1 to 0, -1 to 0)
+        prefs.started[600] = NOW_MS - 45 * DAY_MS
+        val e = repo.continueWatching().single()
+        assertEquals(600L, e.itemId)
+        assertEquals(1, e.target.season)
+        assertEquals(1, e.target.episode)
+    }
+
+    @Test fun R3_resumeEntry_explicitGivesCardFromFirstPart() {
+        val e = resumeEntry(movieItem(1), moviePart(-1, 0), newEpisodes = 0, explicit = true)
+        assertEquals(1, e?.target?.episode)
+        assertEquals(null, resumeEntry(movieItem(1), moviePart(-1, 0), newEpisodes = 0, explicit = false))
+        // Finished titles never come back, explicit or not.
+        assertEquals(null, resumeEntry(movieItem(1), moviePart(1, 6000), newEpisodes = 0, explicit = true))
+    }
 }

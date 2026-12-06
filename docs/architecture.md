@@ -14,7 +14,8 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   episode touched in the last 120 days (Foundation, last seen 3 months back, had fallen off the row). **Every** candidate is checked with `/v1/watching?id=` (no caps — a cap once
   dropped Peppa) and turned into a resume point by `resumeEntry`: first unfinished episode at/after
   the last touched one; for titles started explicitly here (`explicit=true`) a card appears even
-  with zero progress. Sort key `lastActivityMs` = max(history last_seen, startedAt, playedAt, newest episode `updated`
+  with zero progress — the `startedAt` stamp never expires (a 30-day cut-off once dropped a film started
+  with «Начал смотреть» and never played). Sort key `lastActivityMs` = max(history last_seen, startedAt, playedAt, newest episode `updated`
   from `/v1/watching`),
   newest first. **kino.pub history is unreliable for recency** (it never listed Peppa), hence the
   local stamps; `playedAt` is refreshed on every progress save and cleared only by

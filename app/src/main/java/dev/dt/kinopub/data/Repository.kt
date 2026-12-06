@@ -156,7 +156,10 @@ class Repository(
         history.await().forEach { h -> lastWatchedMs.merge(h.item.id, h.lastSeen * 1000, ::maxOf) }
         // kino.pub history can miss titles entirely (Peppa never showed up there), so local
         // playback and "Начал смотреть" stamps count too.
-        val started = prefs.startedAt().filter { (_, ts) -> now() - ts < 30L * 24 * 3600 * 1000 }
+        // No expiry (R3): a film started with «Начал смотреть» and never played stays on the row until
+        // it is finished or removed («Убрать из «Продолжить»» clears the stamp); an old stamp just
+        // sorts low. A 30-day cut-off once dropped such films silently.
+        val started = prefs.startedAt()
         val played = prefs.playedAt()
         fun recency(id: Long) = maxOf(lastWatchedMs[id] ?: 0L, started[id] ?: 0L, played[id] ?: 0L)
 
