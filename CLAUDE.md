@@ -48,13 +48,15 @@ kino.pub is the source of truth for progress, watched status and the wishlist.
 - Don't trim the `continue:`, `bookmarks/remove-item`, `wishlist:` log lines — the guards below use them.
 
 ## Regression guards
-Each was fixed, then came back or was reported twice. Owner's words: `.agent/decisions.md` R1–R9.
+Each was fixed, then came back or was reported twice. Owner's words and known code gaps:
+`.agent/decisions.md` R1–R9.
 Check them whenever you touch `Repository.continueWatching/resumeEntry/home/setWishlisted`, Home, or
 the Natapub home bar.
 - R1 Continue sorts by last activity (max of history, `startedAt`, `playedAt`, episode `updated`); the
   title just played leads its row (Peppa in «Детям») — check: logcat `continue: order` lines.
 - R2 No Continue candidate is cut by a cap; started/played titles enter the list first — check:
-  `continue: N candidates` lists every subscribed/started title; `continue: dropped` says why.
+  every id in `continue: N candidates` gets one `continue: order`/`dropped`/`failed` line (N ≤ 80
+  while `take(limit)` exists — known gap, see decisions).
 - R3 «Начал смотреть» puts a title on Continue even with zero progress (the Spider-Man films;
   `explicit` in `resumeEntry`, local stamp for movies) — check: start an unwatched film, reload Home,
   it is first in «Фильмы».

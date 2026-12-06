@@ -55,26 +55,24 @@ Continue, the wishlist or the Natapub home bar, re-read this list and run the ch
   before a test playback and seek back to it afterwards; never send OK/long-press through adb without
   a screenshot first (a blind sequence once marked a whole season watched — HANDOFF).
 
+**Known gaps, 2026-12-06 (found during the rollout; code unchanged, owner to decide):**
+- R2: `continueWatching(limit = 80)` still does `candidates.values.take(limit)`; since 2f6a7c8 added
+  unsubscribed serials, the candidate count can exceed 80 and the tail is cut silently.
+- R3: `startedAt` stamps older than 30 days are ignored, so a film started with «Начал смотреть» and
+  never played (zero progress, no `playedAt`) drops off Continue after 30 days.
+- R4 vs R6: `home()` treats an empty part as a failure and keeps the old one, so removing the last
+  wishlist (or Continue) item brings the old row back until something else is in it.
+
 ## Decided against — do not re-raise
-- 2026-10-17 — Opening denopub automatically when the TV turns on (`WakeService`) — why: owner: "не,
-  давай не будем включать при запуске, давай попробуем оставить на главном экране хромкаста" — what
-  holds: code exists, inert unless enabled in Accessibility — revisit when: the owner asks.
-- 2026-10-17 — Replacing the launcher / deeper launcher integration — why: owner chose "option 2: stay
-  an app" (HANDOFF decision log) — revisit when: the owner asks.
-- 2026-10-17 — Google TV "Continue watching" (Watch Next) and the Engage SDK — why: verified dead ends,
-  allow-listed partners only / `isServiceAvailable=false` for a sideloaded app; no home-screen widgets
-  on Google TV — revisit when: Google opens them to sideloaded apps.
-- 2026-10-18 — A preview frame while scrubbing in the OSD — why: owner's call (old CLAUDE.md "no
-  preview frame, owner's call") — revisit when: the owner asks.
-- 2026-10-19 — 3D releases in search — why: owner: no 3D on the TV (`Repository.search` drops type
-  `3D`; verified with the Spider-Man 3D duplicates) — revisit when: the owner asks.
-- 2026-11-07 — Series in recommendation rows — why: owner: "убери из рекомендаций сериалы пожалуйста.
-  фильмы по сериалам рекомендовать можно )" — what holds: a series may still be the reason
-  («как «Сёгун»») — revisit when: the owner asks.
-- 2026-11-07 — Copying IMDb cookies to the TV — why: the movies service keeps the IMDb session; the TV
-  holds only a per-device key (old CLAUDE.md) — revisit when: never.
-- 2026-11-22 — A second line of days on the weather band — why: owner: "Нее в две строки неоч" — revisit
-  when: the owner asks.
+- 2026-12-06 — Any change that breaks hard rules R1–R9 above (Continue order/cap, «Начал смотреть», wishlist removal, Natapub tile order, weather row) — why: each came back once already — revisit when: never without the owner.
+- 2026-10-17 — Auto-open denopub on TV power-on (`WakeService`) — why: owner "не, давай не будем включать при запуске" — revisit when: owner asks.
+- 2026-10-17 — Launcher replacement / deeper launcher integration — why: owner chose "stay an app" (HANDOFF) — revisit when: owner asks.
+- 2026-10-17 — Google TV Watch Next row, Engage SDK, home widgets — why: closed to sideloaded apps (verified) — revisit when: Google opens them.
+- 2026-10-18 — Preview frame while scrubbing — why: owner's call — revisit when: owner asks.
+- 2026-10-19 — 3D releases in search — why: owner: no 3D on the TV — revisit when: owner asks.
+- 2026-11-07 — Series in recommendation rows — why: owner "убери из рекомендаций сериалы" (a series may be the reason) — revisit when: owner asks.
+- 2026-11-07 — IMDb cookies on the TV — why: the movies service holds the session; TV has a device key only — revisit when: never.
+- 2026-11-22 — Second line of days on the weather band — why: owner "в две строки неоч" — revisit when: owner asks.
 
 ## Log
 
