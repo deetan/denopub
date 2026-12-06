@@ -6,3 +6,4 @@
 2026-12-06 22:27 T1.5: complete (R1/R5/R8 tests; each caught a deliberate mutation; 24/24; 57e3370)
 2026-12-06 22:28 T1.6: BLOCKED — TV deploy: adb connect 192.168.1.106:41755 fails (device 'offline', no mDNS service; TV asleep or needs re-pairing). Tests 24/24 (debug+release), assembleRelease OK, pushed. Remaining: scripts/tv.sh deploy + logcat check of continue:/wishlist: lines
 2026-12-06 22:31 T1.6: minor (deferred): Home focus when the last wishlist card is removed and the row disappears — unverified without a device
+2026-12-06 22:31 finished: pushed main@f03d98a — parked: TV deploy pending (adb offline), no release
