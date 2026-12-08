@@ -220,8 +220,12 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
     if (press.handle(e, 0, onClick, longable ? onLong : undefined)) return true;
     if (!e.down) return true;
     if (e.back) nav.back();
-    else if (e.code === KEY.LEFT && col > 0) focusRow(fr.key, col - 1);
-    else if (e.code === KEY.RIGHT && col < fr.size - 1) focusRow(fr.key, col + 1);
+    else if ((e.code === KEY.LEFT && col > 0) || (e.code === KEY.RIGHT && col < fr.size - 1)) {
+      const c = col + (e.code === KEY.LEFT ? -1 : 1);
+      focusRow(fr.key, c);
+      // Moving across the season chips switches the list below (no OK needed).
+      if (fr.key === 'seasons') setSeason(seasons[c].number);
+    }
     else if (e.code === KEY.UP) verticalTo(ri - 1);
     else if (e.code === KEY.DOWN) verticalTo(ri + 1);
     return true;
@@ -258,6 +262,9 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
       : r.season != null ? S.playEp(r.season, r.episode)
         : r.startSec > 0 ? S.resumeAt(r.startSec) : S.play;
   const isF = (key: string, c = 0) => fr.key === key && col === c;
+  // Serials: with focus in seasons / episodes / Similar, poster and plot fold into one title line,
+  // so the episode list gets the screen (owner, 2026-12-08: the list was nearly invisible).
+  const folded = serial && (fr.key === 'seasons' || fr.key.indexOf('ep') === 0 || fr.key === 'similar');
   const btn = (c: number, label: string, fill = false) => (
     <div class={'btn ' + (fill ? 'fill' : 'outline') + (isF('actions', c) ? ' f' : '')}>{label}</div>
   );
@@ -306,36 +313,34 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
     <div class="screen">
       {serial ? (
         <div class="details" style={{ height: '540px' }}>
-          {header}
+          {folded ? <div class="t-headline ell" style={{ flex: 'none', fontSize: '20px' }}>{[titleRu, item.year ? String(item.year) : null].filter(Boolean).join('  ·  ')}</div> : header}
           {actions}
           <div style={{ marginTop: '6px', padding: '8px 20px', flex: 'none', marginLeft: '-20px', marginRight: '-20px' }}>
             <ChipRow id={'d:' + id + ':seasons'} focusKey={fr.key + col + ':' + season} viewW={904} pad={20}>
               <div class="chiprow" style={{ display: 'flex', padding: '0 20px' }}>
                 {seasons.map((s, i) => {
                   const left = s.episodes.filter((e) => !watchedV(e)).length;
-                  const label = S.season(s.number) + (left === 0 ? ' ✓' : '');
+                  const seen = s.episodes.length - left;
+                  const label = left === 0 ? S.season(s.number) + ' ✓' : seen > 0 ? S.seasonProgress(s.number, seen, s.episodes.length) : S.season(s.number);
                   return <div key={s.number} class={'btn ' + (s.number === season ? 'fill' : 'outline') + (isF('seasons', i) ? ' f' : '')}>{label}</div>;
                 })}
               </div>
             </ChipRow>
           </div>
+          <div class="eplegend">{S.epLegend}</div>
           <div class="eps">
             <div ref={track} class="vtrack" style={{ paddingBottom: '24px' }}>
               {episodes.map((e) => {
                 const st = watchedV(e) ? 1 : resumeSec(e) > 0 ? 0 : -1;
+                const sec = resumeSec(e);
                 const isResume = !!resume && resume.season === season && resume.episode === e.number;
                 return (
-                  <div key={e.id} class={'ep' + (isResume ? ' sel' : '') + (fr.key === 'ep' + e.number ? ' f' : '')}>
-                    <div class="body">
-                      <div class="t-title ell" style={{ fontSize: '16px' }}>{e.number}. {e.title && e.title.trim() ? displayTitle(e.title) : S.episode(e.number)}</div>
-                      <div class="sup">
-                        {st === 1 ? S.watched : st === 0 ? S.stoppedAt((e.watching && e.watching.time) || 0, e.duration) : formatMinutes(e.duration)}
-                      </div>
-                      {st === 0 && e.duration > 0 ? (
-                        <div style={{ marginTop: '4px', width: '50%' }}><ProgressLine progress={((e.watching && e.watching.time) || 0) / e.duration} height={3} /></div>
-                      ) : null}
-                    </div>
-                    {st === 1 ? <div class="tick">✓</div> : null}
+                  <div key={e.id} class={'ep' + (st === 1 ? ' w' : '') + (isResume ? ' sel' : '') + (fr.key === 'ep' + e.number ? ' f' : '')}>
+                    <span class="mk">{st === 1 ? '✓' : st === 0 ? '◐' : ''}</span>
+                    <span class="t">{e.number}. {e.title && e.title.trim() ? displayTitle(e.title) : S.episode(e.number)}</span>
+                    {isResume ? <span class="here">{S.here}</span> : null}
+                    {st === 0 && e.duration > 0 ? <div class="bar"><ProgressLine progress={sec / e.duration} height={3} /></div> : null}
+                    <span class="len">{st === 0 ? S.timeLeft(Math.max(0, e.duration - sec)) : formatMinutes(e.duration)}</span>
                   </div>
                 );
               })}

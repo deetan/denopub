@@ -47,6 +47,8 @@ kino.pub is the source of truth for progress, watched status and the wishlist.
   from another machine, regenerate or commit that keystore.
 - applicationId stays `dev.dt.kinopub`. No secrets in the repo (it is public).
 - Don't touch `gradle/wrapper/*` except via a deliberate wrapper upgrade.
+- Every user-facing denopub feature also goes into Natapub (`tizen/natapub/`, English UI) in the same
+  task (owner, 2026-12-08); a feature isn't done until both apps have it, or the report says why not.
 - Don't trim the `continue:`, `bookmarks/remove-item`, `wishlist:` log lines — the guards below use them.
 
 ## Regression guards

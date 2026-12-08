@@ -206,3 +206,9 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   track rows. Movies keep ↓ = seek bar. Title card: trailers dropped **for serials only** (movies keep
   them); poster/plot fold while focus is in seasons/episodes; one-line episode rows; long-press OK
   still toggles watched (now with a hint line). Plan: `.agent/plans/2026-12-08-series-controls.md`.
+
+### 2026-12-08 — Every denopub feature also lands in Natapub
+- Owner: "давай всё что делаем по фичам в денопабе пусть и в натапаб проливается"
+- Decision: a user-facing feature or UX change in the Android app is ported to Natapub
+  (`tizen/natapub/`, English UI) in the same task, before it counts as done; if something can't
+  exist on Tizen, say so in the report. First case: the serial controls / title card (below).

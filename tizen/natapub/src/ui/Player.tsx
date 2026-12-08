@@ -10,10 +10,10 @@ import type { Segment } from '../api/skip';
 import { PlayerController } from '../player/controller';
 import type { EpisodeCard, PlayerUi, TrackOption } from '../player/controller';
 import type { Nav } from './App';
-import { ChipRow, FixedRow, Img, ProgressLine } from './common';
+import { ChipRow, FixedRow, Img, ProgressLine, rowOffsets } from './common';
 import { S } from './strings';
 
-type Overlay = 'none' | 'fine' | 'osd' | 'tracks';
+type Overlay = 'none' | 'fine' | 'osd' | 'controls' | 'tracks';
 
 /** Quick-jump step by its number in the burst: 2 s ×3 → 5 s ×3 → 10 s ×4 → 30 s ×4 → 1 min ×4 → 2 min ×4 → 3 min. */
 function jumpStepMs(n: number): number {
@@ -70,11 +70,17 @@ function SeekBar({ pos, dur, scrub, emphasized }: { pos: number; dur: number; sc
 /**
  * Remote map (PlayerScreen.kt):
  *   ↑ (video)  → FINE mode: pauses, top bar, ← → step 0.5 s (held: 1, 2, 5 s); ↓ / Back resume, OK play/pause
+ *   Serials (2+ episodes / parts):
+ *   ↓ once     → CONTROLS: seek bar + ‹ Previous · ❚❚ Pause · Next › (focus on Next); ↑ → OSD, ↓ → TRACKS
+ *   ↓ again    → TRACKS: every episode in one row (current focused) + voiceover / subtitles / quality;
+ *                ↑ from the episode row → CONTROLS
+ *   Movies:
  *   ↓ once     → OSD: seek bar; ← → scrub, commits ~0.9 s after release or on OK
- *   ↓ again    → TRACKS: episodes / voiceover / subtitles / quality; ↑ from its top row → OSD
+ *   ↓ again    → TRACKS: voiceover / subtitles / quality; ↑ from its top row → OSD
+ *   media ⏮ ⏭ → previous / next episode
  *   ← → (video)→ quick jump with a growing step and the signed distance of the burst
  *   OK         → pause / resume (big sign that fades into a corner badge)
- *   Back       → panel → OSD, scrub → cancel, otherwise exit (progress is saved)
+ *   Back       → panel → row (serials) / OSD (movies), row → video, scrub → cancel, else exit
  */
 export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -123,6 +129,8 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
 
   const v = videoRef.current;
   const c = ctl.current;
+  // Serials (2+ episodes or parts) get the ⏮ ⏯ ⏭ row as the first ↓ level.
+  const serial = !!ui && ui.episodes.length > 0;
   const pos = v ? v.currentTime * 1000 : 0;
   const dur = v && v.duration > 0 && isFinite(v.duration) ? v.duration * 1000 : 0;
   const wantsPlay = v ? !v.paused : true;
@@ -139,6 +147,9 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
   useEffect(() => {
     if (overlay === 'osd' && scrubMs == null) later('osd', 4000, () => {
       if (videoRef.current && !videoRef.current.paused) setOverlay((o) => (o === 'osd' ? 'none' : o));
+    });
+    else if (overlay === 'controls') later('osd', 4000, () => {
+      if (videoRef.current && !videoRef.current.paused) setOverlay((o) => (o === 'controls' ? 'none' : o));
     });
     else clearTimeout(timers.osd);
     if (overlay === 'fine') {
@@ -262,13 +273,14 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
       return true;
     }
     setLastInput(Date.now());
-    if (overlay === 'tracks') return true; // the panel has its own handler
+    if (overlay === 'tracks' || overlay === 'controls') return true; // the row / panel has its own handler
     // Media keys.
     if (e.down && !e.repeat) {
       if (e.code === KEY.PLAYPAUSE || e.code === KEY.SPACE) { leaveFine(); togglePause(); return true; }
       if (e.code === KEY.PLAY) { leaveFine(); v.play().catch(() => undefined); return true; }
       if (e.code === KEY.PAUSE) { leaveFine(); userPause(); return true; }
       if (e.code === KEY.NEXT) { c.playNext(); return true; }
+      if (e.code === KEY.PREV) { c.playPrev(); return true; }
       if (e.code === KEY.STOP) { nav.back(); return true; }
     }
     if (e.code === KEY.RW || e.code === KEY.FF) {
@@ -305,12 +317,12 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
       else if (isOk(e.code)) { leaveFine(); togglePause(); }
     } else if (overlay === 'osd') {
       if (arrows(e.code)) hold.handle(e, (code, _n, held) => scrub(code === KEY.RIGHT, held), 300, 100);
-      else if (e.code === KEY.DOWN) { cancelScrub(); setOverlay('tracks'); }
+      else if (e.code === KEY.DOWN) { cancelScrub(); setOverlay(serial ? 'controls' : 'tracks'); }
       else if (e.code === KEY.UP) { cancelScrub(); setOverlay('none'); }
       else if (isOk(e.code)) { if (scrubMs != null) commitScrub(scrubMs); else togglePause(); }
     } else {
       if (e.code === KEY.UP) enterFine();
-      else if (e.code === KEY.DOWN) setOverlay('osd');
+      else if (e.code === KEY.DOWN) setOverlay(serial ? 'controls' : 'osd');
       else if (arrows(e.code)) hold.handle(e, (code) => quickSeek(code === KEY.RIGHT), 400, 220);
       else if (isOk(e.code) && canSkip && active) {
         log('skip: OK on', segText(active));
@@ -345,7 +357,7 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
           <span class="t-title muted">{fineLabel}</span>
         </div>
       </div>
-      <div class={'osd' + (overlay === 'osd' || overlay === 'tracks' ? ' show' : '')}>
+      <div class={'osd' + (overlay === 'osd' || overlay === 'controls' || overlay === 'tracks' ? ' show' : '')}>
         <div style={{ display: 'flex', alignItems: 'flex-end' }}>
           <span class="t-headline ell" style={{ marginRight: '12px' }}>{ui ? ui.title : ''}</span>
           {ui && ui.episodeLabel ? <span class="t-title muted ell">{ui.episodeLabel}</span> : null}
@@ -364,24 +376,78 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
           <span class="t-label muted">−{clock(Math.max(0, dur - pos))}</span>
         </div>
         {overlay === 'osd' && stats ? <div class="t-label" style={{ color: 'rgba(154,160,166,.8)' }}>{stats}</div> : null}
+        {serial && ui && c && (overlay === 'controls' || overlay === 'tracks') ? (
+          <ControlsRow ui={ui} playing={wantsPlay} active={overlay === 'controls'}
+            onInput={() => setLastInput(Date.now())}
+            onPrev={() => c.playPrev()}
+            onToggle={() => {
+              if (!v) return;
+              if (v.paused) v.play().catch(() => undefined);
+              else { v.pause(); setUserPaused(true); }
+            }}
+            onNext={() => c.playNext()}
+            onUp={() => setOverlay('osd')} onDown={() => setOverlay('tracks')} onBack={() => setOverlay('none')} />
+        ) : null}
         {overlay === 'tracks' && ui && c ? (
-          <TracksPanel ui={ui} ctl={c} onExitUp={() => setOverlay('osd')} onEpisodePicked={() => setOverlay('none')} />
+          <TracksPanel ui={ui} ctl={c} onExitUp={() => setOverlay(serial ? 'controls' : 'osd')} onEpisodePicked={() => setOverlay('none')} />
         ) : null}
       </div>
     </div>
   );
 }
 
-/** 16:9 episode still with "S2·E5 · title" and how far it was watched. */
+/**
+ * Serials' first ↓ level: ‹ Previous · ❚❚ Pause / ▶ Play · Next › (focus on Next, else play/pause).
+ * ↑ → seek bar (scrub), ↓ → episodes + tracks, Back → video. Prev / Next keep the row up so you can
+ * step through several episodes; it hides 4 s after the last key while playing (Player's timer).
+ * In TRACKS it stays on screen without taking keys (the panel's handler is newer).
+ */
+function ControlsRow(p: {
+  ui: PlayerUi; playing: boolean; active: boolean; onInput: () => void;
+  onPrev: () => void; onToggle: () => void; onNext: () => void;
+  onUp: () => void; onDown: () => void; onBack: () => void;
+}) {
+  const btns: { key: string; label: string; detail: string | null; run: () => void }[] = [];
+  if (p.ui.prev) btns.push({ key: 'prev', label: S.previous, detail: p.ui.prev.label, run: p.onPrev });
+  btns.push({ key: 'play', label: p.playing ? S.pauseBtn : S.playBtn, detail: null, run: p.onToggle });
+  if (p.ui.next) btns.push({ key: 'next', label: S.next, detail: p.ui.next.label, run: p.onNext });
+  const [focusKey, setFocusKey] = useState(p.ui.next ? 'next' : 'play');
+  let col = btns.map((b) => b.key).indexOf(focusKey);
+  if (col < 0) col = btns.map((b) => b.key).indexOf('play');
+  const press = useRef(new Press()).current;
+  useKeys((e: KeyEv) => {
+    p.onInput();
+    if (press.handle(e, 0, () => btns[col].run())) return true;
+    if (!e.down) return true;
+    if (e.back) p.onBack();
+    else if (e.code === KEY.LEFT && col > 0) setFocusKey(btns[col - 1].key);
+    else if (e.code === KEY.RIGHT && col < btns.length - 1) setFocusKey(btns[col + 1].key);
+    else if (e.code === KEY.UP) p.onUp();
+    else if (e.code === KEY.DOWN) p.onDown();
+    return true;
+  }, p.active);
+  return (
+    <div class="ctrls">
+      {btns.map((b, i) => (
+        <div key={b.key} class={'cbtn' + (p.active && i === col ? ' f' : '')}>
+          {b.label}{b.detail ? <span class="d">{b.detail}</span> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 16:9 episode still with "S2·E5 · title", ✓ when watched, a progress line when started. */
 function EpisodeTile({ e, caption, focused }: { e: EpisodeCard; caption: string | null; focused: boolean }) {
   return (
-    <div class={'tile' + (focused ? ' f' : '')}>
+    <div class={'tile sm' + (focused ? ' f' : '')}>
       <Img src={e.thumbnail} />
       <div class="grad" />
       {caption ? <div class="tcap">{caption}</div> : null}
+      {e.progress >= 1 ? <div class="tchk">✓</div> : null}
       <div class="tbottom">
         <div class="t-label ell" style={{ padding: '5px 8px' }}>{[e.label, e.title].filter(Boolean).join(' · ')}</div>
-        {e.progress > 0 ? <ProgressLine progress={e.progress} height={3} /> : null}
+        {e.progress > 0 && e.progress < 1 ? <ProgressLine progress={e.progress} height={3} /> : null}
       </div>
     </div>
   );
@@ -389,31 +455,30 @@ function EpisodeTile({ e, caption, focused }: { e: EpisodeCard; caption: string 
 
 type PRow = { key: 'eps' | 'audio' | 'subs' | 'quality'; label: string; size: number };
 
+const TILE_W = 176;
+const TILE_GAP = 14;
+
 /**
- * The tracks panel: previous / next episode on top (long-press → every episode), then
- * voiceover, subtitles and quality. The next episode gets focus when it opens.
+ * The tracks panel: every episode of the title on top (current one focused, the row scrolls through
+ * all the others), then voiceover, subtitles and quality.
  */
 function TracksPanel({ ui, ctl, onExitUp, onEpisodePicked }: {
   ui: PlayerUi; ctl: PlayerController; onExitUp: () => void; onEpisodePicked: () => void;
 }) {
-  const hasEpisodes = !!(ui.prev || ui.next);
-  const [picking, setPicking] = useState(false);
-  const tiles: { e: EpisodeCard; caption: string | null }[] = picking
-    ? ui.episodes.map((e) => ({ e, caption: e.current ? S.now : null }))
-    : ([] as { e: EpisodeCard; caption: string | null }[])
-      .concat(ui.prev ? [{ e: ui.prev, caption: S.previous }] : [])
-      .concat(ui.next ? [{ e: ui.next, caption: S.next }] : []);
+  const hasEpisodes = ui.episodes.length > 0;
+  const at = Math.max(0, ui.episodes.map((x) => x.current).indexOf(true));
+  // Open with the previous episode at the left edge, the current one next to it.
+  useState(() => { rowOffsets['p:eps'] = Math.max(0, (at - 1) * (TILE_W + TILE_GAP)); return 0; });
   const rows: PRow[] = [];
-  if (hasEpisodes) rows.push({ key: 'eps', label: picking ? S.rowAllEpisodes : S.rowEpisodes, size: tiles.length });
+  if (hasEpisodes) rows.push({ key: 'eps', label: S.rowEpisodes, size: ui.episodes.length });
   if (ui.audio.length) rows.push({ key: 'audio', label: S.rowAudio, size: ui.audio.length });
   if (ui.subtitles.length) rows.push({ key: 'subs', label: S.rowSubtitles, size: ui.subtitles.length });
   if (ui.qualities.length) rows.push({ key: 'quality', label: S.rowQuality, size: ui.qualities.length });
   const sel = (o: TrackOption[]) => Math.max(0, o.map((x) => x.selected).indexOf(true));
-  const initial = (): { row: string; cols: Record<string, number> } => ({
+  const [focus, setFocus] = useState(() => ({
     row: hasEpisodes ? 'eps' : 'audio',
-    cols: { eps: ui.next ? (ui.prev ? 1 : 0) : 0, audio: sel(ui.audio), subs: sel(ui.subtitles), quality: sel(ui.qualities) },
-  });
-  const [focus, setFocus] = useState(initial);
+    cols: { eps: at, audio: sel(ui.audio), subs: sel(ui.subtitles), quality: sel(ui.qualities) } as Record<string, number>,
+  }));
   const press = useRef(new Press()).current;
   let ri = rows.map((r) => r.key as string).indexOf(focus.row);
   if (ri < 0) ri = 0;
@@ -424,10 +489,9 @@ function TracksPanel({ ui, ctl, onExitUp, onEpisodePicked }: {
   function pick() {
     if (!row) return;
     if (row.key === 'eps') {
-      const t = tiles[col];
-      if (!t) return;
-      setPicking(false);
-      ctl.playEpisode(t.e.season, t.e.episode);
+      const e = ui.episodes[col];
+      if (!e) return;
+      ctl.playEpisode(e.season, e.episode);
       onEpisodePicked();
     } else if (row.key === 'audio') ctl.selectAudio(ui.audio[col].value);
     else if (row.key === 'subs') ctl.selectSubtitle(ui.subtitles[col].value < 0 ? null : ui.subtitles[col].value);
@@ -439,19 +503,10 @@ function TracksPanel({ ui, ctl, onExitUp, onEpisodePicked }: {
       if (e.down && (e.back || e.code === KEY.UP)) onExitUp();
       return true;
     }
-    const longable = row.key === 'eps' && !picking;
-    if (press.handle(e, 0, pick, longable ? () => {
-      // Long-press an episode card: that row becomes every episode, the current one focused.
-      setPicking(true);
-      setCol('eps', Math.max(0, ui.episodes.map((x) => x.current).indexOf(true)));
-    } : undefined)) return true;
+    if (press.handle(e, 0, pick)) return true;
     if (!e.down) return true;
-    if (e.back) {
-      if (picking) {
-        setPicking(false);
-        setCol('eps', initial().cols.eps);
-      } else onExitUp();
-    } else if (e.code === KEY.LEFT && col > 0) setCol(row.key, col - 1);
+    if (e.back) onExitUp();
+    else if (e.code === KEY.LEFT && col > 0) setCol(row.key, col - 1);
     else if (e.code === KEY.RIGHT && col < row.size - 1) setCol(row.key, col + 1);
     else if (e.code === KEY.UP) {
       if (ri === 0) onExitUp();
@@ -486,8 +541,8 @@ function TracksPanel({ ui, ctl, onExitUp, onEpisodePicked }: {
             <div class="prow" key="eps">
               <div class="plabel t-label muted">{r.label}</div>
               <div class="pbody">
-                <FixedRow id={picking ? 'p:all' : 'p:eps'} items={tiles} width={208} gap={16} padH={0} view={724} focus={row === r ? col : null}
-                  render={(t, _i, focused) => <EpisodeTile e={t.e} caption={t.caption} focused={focused} />} />
+                <FixedRow id="p:eps" items={ui.episodes} width={TILE_W} gap={TILE_GAP} padH={0} view={724} focus={row === r ? col : null}
+                  render={(e, _i, focused) => <EpisodeTile e={e} caption={e.current ? S.now : null} focused={focused} />} />
               </div>
             </div>
           );
