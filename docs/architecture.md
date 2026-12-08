@@ -84,13 +84,19 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   NONE → ↑ FINE **mode** (pauses at once, no pause sign; top bar; ← → frame-step with EXACT seeks). ↓ / Back
   resume if it was playing when ↑ was pressed (`fineResume`). Sticky: only ↓, OK (play/pause — returns to plain watching, no bar) or
   Back leave it; the bar hides after 3 s idle (`fineBar`) and returns on the next ← →/↑ ·
-  NONE → ↓ OSD (seek bar with white position marker + stats line, **no hint text**; ← → scrub
+  **Serials** (2+ episodes/parts; owner 2026-12-08: "при нажатии вниз … следующая серия,
+  предыдущая серия … play и пауза"): NONE → ↓ CONTROLS = seek bar + a focused row «‹ Предыдущая ·
+  ❚❚ Пауза / ▶ Играть · Следующая ›» (focus on next; ends hide their button; prev/next keep the row
+  up, it hides 4 s after the last key while playing; Back → video). ↑ from the row → OSD (scrub, as
+  below), ↓ from OSD → back to the row. ↓ from the row → TRACKS: top row «Серии» = **every episode**
+  across seasons as 16:9 stills (176 dp; S·E · title; ✓ on watched, progress line on started,
+  «Сейчас» on the current one), scrolled to and focused on the current one; then voiceover /
+  subtitles / quality; ↑ from «Серии» → CONTROLS. Media ⏮ / ⏭ = previous / next episode.
+  **Movies**: NONE → ↓ OSD (seek bar with white position marker + stats line, **no hint text**; ← → scrub
   shows just the bar + target time — no preview frame, owner's call — commits ~0.9 s after
-  key-up or on OK) → ↓ TRACKS panel: top row «Серии» = previous + next episode as 16:9 stills
-  (S·E · title · progress line; first episode → only next, last → only previous), focused on
-  the next one; then voiceover / subtitles / quality; ↑ from the top row → OSD. **Long-press an
-  episode card** → that row becomes «Все серии» (every episode across seasons, current focused;
-  OK plays, Back returns) — same held-OK guard as `ActionMenu`. Switching episodes
+  key-up or on OK) → ↓ TRACKS panel (voiceover / subtitles / quality); ↑ from the top row → OSD.
+  CONTROLS and TRACKS own focus; the root's key handler, root-focus loop and auto-hide all treat
+  both as "focus is inside" levels (`controlsHasFocus` / `panelHasFocus`, retry ticks). Switching episodes
   (`PlayerController.playEpisode`, also media ⏭) saves the left episode's time and does **not**
   mark it watched; the target resumes from this session's `savedSec` or kino.pub's unfinished
   time. Only playing to the end marks watched — or leaving it in its credits (`inCredits`: known credits
@@ -111,9 +117,16 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   (`AnimatedVisibility`). Back: panel → OSD, scrub → cancel, else exit.
 - **Title card** (`DetailsScreen`): poster, facts, Russian plot (kino.pub) + English plot (IMDb) —
   the plot block is focusable, OK opens the full text; action row (play/resume, wishlist,
-  "Начал смотреть"/"Смотрю ✓", watched); trailer chips (kino.pub `items/trailer` + IMDb trailers/
-  teasers via `data/api/ImdbClient.kt`, unofficial GraphQL `caching.graphql.imdb.com` — imdb.com
-  HTML is behind an anti-bot wall) played in `TrailerScreen`; season chips and episode rows.
+  "Начал смотреть"/"Смотрю ✓", watched, IMDb rating). **Movies**: trailer chips (kino.pub
+  `items/trailer` + IMDb trailers/teasers via `data/api/ImdbClient.kt`, unofficial GraphQL
+  `caching.graphql.imdb.com` — imdb.com HTML is behind an anti-bot wall) played in `TrailerScreen`.
+  **Serials** (owner 2026-12-08: the episode list was nearly invisible): no trailer row; season chips
+  «Сезон N · 5/10» (✓ when done; moving across them switches the list; entering the row lands on the
+  selected season via `focusRestorer`); a one-line legend; one-line episode rows (✓ watched / ◐
+  started, "N. title", «▶ здесь» on the one to resume, «осталось N мин» + thin bar, else length); the
+  list scrolls the resume episode into view and `focusRestorer` lands on it. While focus is anywhere
+  in seasons / episodes / poster rows, poster + plot fold into one title line (the action row stays,
+  so ↑ from the chips has a target) — about 9 rows show at 1080p.
   Long-press: episode → toggle watched; season chip → toggle the whole season.
   **«Похожие»** (owner, 2026-11-07): IMDb's "More like this" (`ImdbClient.moreLikeThis`, GraphQL
   `moreLikeThisTitles`, 24, IMDb's order — the owner prefers it to kino.pub's), each found on kino.pub
@@ -121,7 +134,7 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   the rows; titles kino.pub lacks are skipped; posters appear as they match). No IMDb id or nothing
   found → kino.pub `items/similar`. Log: `similar <imdb>: imdb N -> kino.pub M`. 110 dp posters; OK
   opens that title's card (Back returns). Movies: last block, the page scrolls (`verticalScroll`) to
-  reach it. Serials: the last item of the episode `LazyColumn` (a lazy list can't sit in a scroll); while it has focus the header, actions and trailers fold away (the list's height under them was too small and cut the row off).
+  reach it. Serials: the last item of the episode `LazyColumn` (a lazy list can't sit in a scroll); the header folds while it has focus (see above).
 - **«Оригинал и версии»** (title card, owner 2026-12-02: US Ghosts → the BBC original, Big Bang →
   Young Sheldon, The Office UK/US, Perfect Strangers' 30 remakes): IMDb `connections` filtered to
   remake_of / remade_as / version_of / spin_off(_from) / follows / followed_by (`ImdbClient.related`; a

@@ -193,3 +193,16 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   mDNS service). Resume: `scripts/tv.sh deploy` after the `dumpsys audio` check, then logcat
   `continue:` / `wishlist:` lines; check that focus lands sensibly when the last wishlist card is
   removed (the row now disappears). Then set the plan to `shipped`.
+
+### 2026-12-08 — Serial controls in the player, denser serial title card
+- Owner: "При нажатии вниз нужно показывать элемент управления. Типа следующая серия, предыдущая
+  серия, и, может быть, play и пауза"; "в списке серий … показывать текущую серию … и все предыдущие
+  серии, все следующие серии сериала, чтобы можно было откролить"; on the title card "практически
+  вообще невозможно увидеть список всех серий … сделать плотнее как-нибудь, убери там трейлеры";
+  "чтобы можно было помечать их просмотренными … видеть, какие серии просмотрены, какие нет, и где
+  остановились".
+- Decision (agent, flagged to the owner): serials — ↓ opens the ⏮ ⏯ ⏭ row focused; the seek-bar
+  scrub moved one ↑ above it (OSD); ↓ again → every episode in one row, current focused, then the
+  track rows. Movies keep ↓ = seek bar. Title card: trailers dropped **for serials only** (movies keep
+  them); poster/plot fold while focus is in seasons/episodes; one-line episode rows; long-press OK
+  still toggles watched (now with a hint line). Plan: `.agent/plans/2026-12-08-series-controls.md`.
