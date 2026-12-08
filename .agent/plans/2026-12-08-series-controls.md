@@ -1,5 +1,5 @@
 # Plan: Serial controls in the player + a denser title card
-plan-status: active
+plan-status: shipped
 
 **Goal:** In the player, ↓ shows ⏮ ⏯ ⏭ controls and below them every episode of the serial
 (current one marked, scrollable); the serial title card shows the episode list at a usable size,
