@@ -130,11 +130,18 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
 - Title card: poster, facts, genres, Russian plot (OK → full text), play/resume, wishlist,
   Started watching / Watching ✓, watched; seasons (long-press = whole season) and episodes
   (long-press = toggle watched); Similar from kino.pub `items/similar`; self-retry when kino.pub
-  is down.
+  is down. Serials (2026-12-08, same as Android): season chips "Season N · 5/10" (✓ when done),
+  ← → across them switch the list; a legend line; one-line episode rows (✓ / ◐, "N. title",
+  "▶ here" on the resume one, "N min left" + thin bar, else the length); while focus is in seasons /
+  episodes / Similar the poster and plot fold into one title line.
 - Player: file = highest `h` ≤ remembered max (HEVC preferred at equal height); quick jump with the
   growing step table and the signed distance; OK pause sign fading to a corner badge; ↓ OSD with
   scrub (step grows with hold, commits 0.9 s after release or on OK) and stats; ↓ tracks panel
-  (previous/next episode stills, long-press → all episodes; voiceover, subtitles, quality);
+  (voiceover, subtitles, quality). **Serials** (2026-12-08): ↓ → seek bar + "‹ Previous · ❚❚ Pause ·
+  Next ›" (`ControlsRow`, focus on Next, stays up after prev/next, hides 4 s after the last key while
+  playing; ↑ → the scrub OSD); ↓ again → the panel with every episode as 176 dp tiles (current one
+  "Now" and focused, ✓ on watched, opened with the previous one at the left edge) above the track
+  rows; ↑ from the episodes → the button row. Media ⏮ / ⏭ = previous / next episode;
   ↑ fine mode (0.5 → 1 → 2 → 5 s steps, sticky, ↓/Back resume). TrackChoice per title (and as the
   default), re-applied on every episode. `marktime` every 30 s, on pause and on exit, serialized;
   watched at the end or when switching episodes in the last 5 % / last minute; auto-advance across
