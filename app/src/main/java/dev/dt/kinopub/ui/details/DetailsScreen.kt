@@ -371,7 +371,9 @@ fun DetailsScreen(
                 Modifier.onFocusChanged { f -> belowFocused = f.hasFocus },
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                val seasonFocus = remember { FocusRequester() }
+                // One requester per chip, attached always: moving a requester onto the chip that
+                // just took focus changed its modifier chain and dropped focus (see gotchas).
+                val seasonFocus = remember(it.id) { it.seasons.associate { s -> s.number to FocusRequester() } }
                 val chipsState = androidx.compose.foundation.lazy.rememberLazyListState()
                 LaunchedEffect(it.id) {
                     val i = it.seasons.indexOfFirst { s -> s.number == season }
@@ -383,7 +385,7 @@ fun DetailsScreen(
                     // Room for the focus zoom: without it the focused chip is clipped by the row.
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
                     // Coming down from the actions lands on the selected season, not the nearest chip.
-                    modifier = Modifier.focusRestorer(seasonFocus),
+                    modifier = Modifier.focusRestorer(seasonFocus[season] ?: FocusRequester.Default),
                 ) {
                     items(it.seasons, key = { s -> s.number }) { s ->
                         val left = s.episodes.count { e -> e.watching?.status != 1 }
@@ -395,7 +397,7 @@ fun DetailsScreen(
                         }
                         // Moving across the chips switches the list below (no OK needed).
                         val chip = Modifier
-                            .then(if (s.number == season) Modifier.focusRequester(seasonFocus) else Modifier)
+                            .focusRequester(seasonFocus.getValue(s.number))
                             .onFocusChanged { f -> if (f.isFocused) season = s.number }
                         // Long-press: mark the whole season watched (or unwatched if it already is).
                         val toggleSeason = {
@@ -404,13 +406,12 @@ fun DetailsScreen(
                                 c.repository.setSeasonWatched(it.id, s.number, !done)
                             }
                         }
-                        // One composable for both looks: swapping OutlinedButton → Button when focus
-                        // selects the season disposed the focused chip, focus fell back to «Смотреть».
-                        val selected = s.number == season
-                        Button(
+                        // Focus selects the season, so the chip's structure must not change with it: one
+                        // OutlinedButton (same border) for every chip, only the colors differ. Swapping
+                        // in a Button disposed the focused chip and focus fell back to «Смотреть».
+                        OutlinedButton(
                             onClick = { season = s.number }, onLongClick = toggleSeason, modifier = chip,
-                            colors = if (selected) androidx.tv.material3.ButtonDefaults.colors() else androidx.tv.material3.OutlinedButtonDefaults.colors(),
-                            border = if (selected) androidx.tv.material3.ButtonDefaults.border() else androidx.tv.material3.OutlinedButtonDefaults.border(),
+                            colors = if (s.number == season) androidx.tv.material3.ButtonDefaults.colors() else androidx.tv.material3.OutlinedButtonDefaults.colors(),
                         ) { Text(label) }
                     }
                 }
