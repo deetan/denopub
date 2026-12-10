@@ -110,6 +110,10 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   `home.json`). Recommendations then build empty and are not cached; re-login needs the owner to
   confirm a device code. Two sessions sharing the AVD also overwrite each other's installs — agree
   who holds it first.
+- **Every emulator re-login costs one of the owner's 5 kino.pub device slots** (2026-12-10: a
+  quick-boot snapshot older than the last login came back logged out; the re-login filled 5/5).
+  After a login, save it at once: `adb emu avd snapshot save default_boot`. To fix the clock, cold
+  boot only if the snapshot is fresh enough to keep the login; never let a crash cost another code.
 
 - **Self-update cache is keyed by versionCode**: two debug builds came out byte-for-byte the same
   size, and a size-only "already downloaded" check reinstalled the previous APK. Seen once on the
