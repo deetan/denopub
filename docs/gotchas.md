@@ -65,6 +65,9 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
 - `BasicTextField` swallows the D-pad — Search moves focus out on ↓ manually.
 - An off-screen chip in a `LazyRow` isn't composed and can't take focus: rows scroll to the
   selected chip first. Chip rows need `contentPadding`, or the focus zoom is clipped.
+- **Never swap the composable of a focused element** (`if (sel) Button else OutlinedButton`): the
+  focused node is disposed and focus falls back to the first button (season chips jumped to
+  «Смотреть» once focus started selecting the season). One `Button`, colors/border by state.
 - NavHost transitions are disabled: a SurfaceView can't fade (the player used to blink on Back).
 - Quality labels go by **width** (3840×1920 is 4K).
 - `items/fresh` vs `items/new` disagree between docs and clients — `fresh()` tries both.

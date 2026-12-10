@@ -404,8 +404,14 @@ fun DetailsScreen(
                                 c.repository.setSeasonWatched(it.id, s.number, !done)
                             }
                         }
-                        if (s.number == season) Button(onClick = { season = s.number }, onLongClick = toggleSeason, modifier = chip) { Text(label) }
-                        else OutlinedButton(onClick = { season = s.number }, onLongClick = toggleSeason, modifier = chip) { Text(label) }
+                        // One composable for both looks: swapping OutlinedButton → Button when focus
+                        // selects the season disposed the focused chip, focus fell back to «Смотреть».
+                        val selected = s.number == season
+                        Button(
+                            onClick = { season = s.number }, onLongClick = toggleSeason, modifier = chip,
+                            colors = if (selected) androidx.tv.material3.ButtonDefaults.colors() else androidx.tv.material3.OutlinedButtonDefaults.colors(),
+                            border = if (selected) androidx.tv.material3.ButtonDefaults.border() else androidx.tv.material3.OutlinedButtonDefaults.border(),
+                        ) { Text(label) }
                     }
                 }
                 Text(
