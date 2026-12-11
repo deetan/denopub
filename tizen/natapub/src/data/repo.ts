@@ -426,7 +426,7 @@ export async function wishlist(): Promise<WishlistEntry[]> {
  */
 export async function otherLists(): Promise<BookmarkList[]> {
   const wish = await wishlistFolder();
-  const folders = (await kp.bookmarkFolders()).filter((f) => f.id !== wish && f.count !== 0);
+  const folders = (await kp.bookmarkFolders()).filter((f) => f.id !== wish && f.count !== 0 && !spareWishlist(f.title));
   const lists = await Promise.all(folders.map(async (f) => ({ id: f.id, title: f.title.trim(), items: await kp.bookmarkItems(f.id) })));
   log('lists: ' + lists.map((l) => '"' + l.title + '" ' + l.items.length).join(', '));
   return lists.filter((l) => l.items.length > 0);
@@ -441,6 +441,12 @@ export async function removeFromFolder(id: number, folder: number): Promise<void
   log('lists:', id, 'still in folder', folder, 'after removal');
 }
 
+/**
+ * Another folder with a wishlist name (e.g. "Wishlist" made by an early Natapub before it read
+ * "watch"; Nata 2026-12-11 saw it as a second wishlist holding only «Маска»): not a list of its own.
+ */
+const spareWishlist = (title: string): boolean => WISHLIST_NAMES.indexOf(title.trim().toLowerCase()) >= 0;
+
 /** A bookmark folder and whether this title is in it (the title card's list picker). */
 export interface ListState { id: number; title: string; inIt: boolean }
 
@@ -450,7 +456,9 @@ export async function listsFor(itemId: number): Promise<ListState[]> {
   const [folders, mine] = await Promise.all([kp.bookmarkFolders(), kp.itemFolders(itemId)]);
   const inIt: Record<number, boolean> = {};
   mine.forEach((f) => { inIt[f.id] = true; });
-  const all = folders.map((f) => ({ id: f.id, title: f.title.trim(), inIt: !!inIt[f.id] }));
+  // A spare wishlist-named folder stays only while this title is in it, so it can be taken out.
+  const all = folders.filter((f) => f.id === wish || !spareWishlist(f.title) || inIt[f.id])
+    .map((f) => ({ id: f.id, title: f.title.trim(), inIt: !!inIt[f.id] }));
   return all.filter((f) => f.id === wish).concat(all.filter((f) => f.id !== wish));
 }
 

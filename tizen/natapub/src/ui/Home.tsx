@@ -54,10 +54,10 @@ function rowsOf(d: HomeData): Row[] {
   });
   const sim = d.similar || [];
   if (sim.length) rows.push({ key: 'sim', label: S.rowSimilar, continue: false, cards: sim.map((x) => ({ kind: 'p', item: x.item, because: x.because } as Card)) });
-  posters('good', S.rowGoodRecent, d.goodRecent || []);
   posters('fm', S.rowNewMovies, d.freshMovies);
   posters('fs', S.rowNewSeries, d.freshSerials);
   posters('hot', S.rowPopular, d.hot);
+  posters('good', S.rowGoodRecent, d.goodRecent || []);
   return rows;
 }
 

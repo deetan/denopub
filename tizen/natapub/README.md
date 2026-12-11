@@ -121,7 +121,8 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   `visibilitychange`.
 - **Other bookmark folders** (Nata 2026-12-11: "AV", her kid's list, must stay apart from "watch"):
   every kino.pub folder except the wishlist gets its own Home row right after Wishlist, titled with the
-  folder name, in kino.pub's order; empty folders are skipped (`repo.otherLists`, log `lists: …`).
+  folder name, in kino.pub's order; empty folders and spare wishlist-named ones (an old "Wishlist"
+  holding only «Маска») are skipped (`repo.otherLists`, log `lists: …`).
   Long-press a card → «Remove from «AV»» (`repo.removeFromFolder`, repeats like the wishlist).
 - **List picker** (Nata 2026-12-11, like the site's dropdown): with more than one kino.pub folder the
   title card's wishlist button reads «In «watch», «AV» ✓» / «Add to list…» and OK opens a menu of every
@@ -132,7 +133,7 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   the last 4 distinct titles in history, films only, IMDb ≥ 6.5, 12 per seed interleaved by rank;
   caption «like X» names the seed. Drops the seeds, history (2 pages) and unfinished films — no
   per-title `/watching` check like Android's. `repo.similarRecent`; log `similar: seeds … -> N`.
-- **"Last 2 years' best"** row (Home, after "Similar to recent"; not on Android, Nata 2026-12-01): kino.pub
+- **"Last 2 years' best"** row (Home, last, under Popular — Nata 2026-12-11; not on Android, Nata 2026-12-01): kino.pub
   films from last year and this one (computed from today's date, so it moves every January) with IMDb ≥ 7 and ≥ 1000 votes, best rating first, up
   to 40 (`repo.goodRecent`). Asks `items?type=movie&year=2025-2026&conditions[]=imdb_rating>=7&sort=views-`
   (the condition is UNVERIFIED) and filters again on the TV, so it is right either way; reads up to
