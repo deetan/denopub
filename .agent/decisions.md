@@ -212,3 +212,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Decision: a user-facing feature or UX change in the Android app is ported to Natapub
   (`tizen/natapub/`, English UI) in the same task, before it counts as done; if something can't
   exist on Tizen, say so in the report. First case: the serial controls / title card (below).
+
+## 2026-12-11 — «Новинки для вас» show IMDb rating; ship via self-update, no adb deploy
+- Owner: "Сделай, пожалуйста, чтобы новинки для меня показывали рейтинг IMDb на главной странице."
+  Then, when the TV wasn't reachable over adb: "Нет, не надо, выложи на GitHub … она сама обновится."
+- Done: cards read year · IMDb · reason; released as v0.3.13; the TV picks it up via self-update.
