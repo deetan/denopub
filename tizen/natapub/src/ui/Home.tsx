@@ -18,7 +18,7 @@ import {
 } from './common';
 import type { MenuAction } from './common';
 
-type Card = { kind: 'c'; e: ContinueEntry } | { kind: 'p'; item: Item; isNew?: boolean; wish?: boolean };
+type Card = { kind: 'c'; e: ContinueEntry } | { kind: 'p'; item: Item; isNew?: boolean; wish?: boolean; because?: string; list?: { id: number; title: string } };
 
 interface Row { key: string; label: string; continue: boolean; cards: Card[]; badge?: string | null }
 
@@ -49,9 +49,15 @@ function rowsOf(d: HomeData): Row[] {
   const posters = (key: string, label: string, items: Item[]) => {
     if (items.length) rows.push({ key, label, continue: false, cards: items.map((item) => ({ kind: 'p', item } as Card)) });
   };
+  (d.lists || []).forEach((l) => {
+    rows.push({ key: 'l' + l.id, label: l.title, continue: false, cards: l.items.map((item) => ({ kind: 'p', item, list: { id: l.id, title: l.title } } as Card)) });
+  });
+  const sim = d.similar || [];
+  if (sim.length) rows.push({ key: 'sim', label: S.rowSimilar, continue: false, cards: sim.map((x) => ({ kind: 'p', item: x.item, because: x.because } as Card)) });
   posters('fm', S.rowNewMovies, d.freshMovies);
   posters('fs', S.rowNewSeries, d.freshSerials);
   posters('hot', S.rowPopular, d.hot);
+  posters('good', S.rowGoodRecent, d.goodRecent || []);
   return rows;
 }
 
@@ -226,15 +232,28 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const setWatching = (id: number) => act(S.addedToContinue, async () => repo.setWatching(await kp.item(id), true));
   const setItemWatched = (id: number) => act(S.markedWatched, async () => repo.setItemWatched(await kp.item(id), true));
 
-  function itemMenu(item: Item, inWishlist: boolean) {
+  /** Every kino.pub list with a tick where the title is; OK toggles that list (the site's dropdown). */
+  function listsMenu(id: number, title: string) {
+    repo.listsFor(id).then((ls) => setMenu({
+      title: S.listsTitle(title),
+      actions: ls.map((l) => ({
+        label: S.listItem(l.title, l.inIt), hint: S.listHint(l.inIt),
+        run: () => act(l.inIt ? S.removedFromList(l.title) : S.addedToList(l.title), () => repo.setInList(id, l.id, !l.inIt)),
+      })),
+    }), (e) => showToast(S.failed((e as Error).message)));
+  }
+
+  function itemMenu(item: Item, inWishlist: boolean, list?: { id: number; title: string }) {
     const id = item.id;
     setMenu({
       title: displayTitle(item.title),
       actions: [
         { label: S.openCard, run: () => nav.open(id) },
+        ...(list ? [{ label: S.removeFromList(list.title), run: () => act(S.removedFromList(list.title), () => repo.removeFromFolder(id, list.id)) }] : []),
         inWishlist
           ? { label: S.removeFromWishlist, run: () => setWishlisted(id, false) }
           : { label: S.addToWishlist, run: () => setWishlisted(id, true) },
+        { label: S.lists, run: () => listsMenu(id, displayTitle(item.title)) },
         { label: S.startedWatching, hint: S.startedWatchingHint, run: () => setWatching(id) },
         { label: S.markWatched, run: () => setItemWatched(id) },
       ],
@@ -254,6 +273,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       { label: e.isSerial ? S.markSeriesWatched : S.markWatched, run: () => setItemWatched(e.itemId) },
       { label: S.removeFromContinue, hint: S.removeFromContinueHint, run: () => act(S.removedFromContinue, () => repo.removeFromContinue(e.itemId)) },
       { label: S.addToWishlist, run: () => setWishlisted(e.itemId, true) },
+      { label: S.lists, run: () => listsMenu(e.itemId, displayTitle(e.title)) },
     );
     setMenu({ title: displayTitle(e.title), actions });
   }
@@ -284,7 +304,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       else nav.open(c.item.id);
     }, (c) => {
       if (c.kind === 'c') continueMenu(c.e);
-      else itemMenu(c.item, !!c.wish);
+      else itemMenu(c.item, !!c.wish, c.list);
     });
     if (handled || !e.down) return true;
     if (e.back) {
@@ -338,8 +358,9 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       );
     }
     const it = c.item;
-    const subtitle = row.key === 'w'
+    const subtitle = row.key === 'w' || c.list
       ? (it.year ? String(it.year) : null)
+      : c.because ? S.likeTitle(c.because)
       : [it.year ? String(it.year) : null, it.imdb_rating ? 'IMDb ' + it.imdb_rating.toFixed(1) : null].filter(Boolean).join(' · ');
     return (
       <PosterCard

@@ -106,24 +106,8 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0E0F
 .plot .ru { color: rgba(237,238,240,.85); }
 .btnrow > * + * { margin-left: 12px; }
 .chiprow > * + * { margin-left: 10px; }
+.ep-tick { position: absolute; right: 6px; top: 4px; color: var(--accent); font-size: 18px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
 .eps { flex: 1; min-height: 0; overflow: hidden; margin-top: 6px; position: relative; }
-.ep { display: flex; align-items: center; border-radius: 6px; padding: 7px 12px; margin-bottom: 2px; transition: transform 150ms ease-out; }
-/* One-line episode rows (2026-12-08): mark, "N. title", ▶ here, bar, length / time left. */
-.ep .mk { width: 20px; flex: none; margin-right: 12px; font-size: 16px; color: var(--accent); }
-.ep .t { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ep.w .t { color: var(--muted); }
-.ep .here { flex: none; margin-left: 12px; font-size: 12px; font-weight: 500; color: var(--accent); }
-.ep .bar { flex: none; width: 72px; margin-left: 12px; }
-.ep .len { flex: none; margin-left: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.ep.f .len, .ep.f.w .t { color: #3b3f46; }
-.ep.f .mk { color: #1A1C21; }
-.eplegend { flex: none; font-size: 11px; color: var(--muted); padding: 0 0 4px 20px; }
-.ep .body { flex: 1; min-width: 0; }
-.ep .sup { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.ep.sel { background: var(--surfaceHi); }
-.ep.f { background: var(--text); color: #1A1C21; transform: scale(1.02); }
-.ep.f .sup { color: #3b3f46; }
-.ep .tick { color: var(--accent); font-size: 18px; margin-left: 12px; }
 .plotdlg { width: 900px; max-height: 480px; border-radius: 12px; background: var(--surface); padding: 28px; overflow: hidden; }
 
 /* Player (PlayerScreen.kt) */

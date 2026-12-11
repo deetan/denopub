@@ -156,6 +156,8 @@ export const kp = {
   fresh: (type: string) =>
     get<ItemsResponse>('items/fresh', { type, page: 1 }).catch(() => get<ItemsResponse>('items/new', { type, page: 1 })),
   hot: (type: string) => get<ItemsResponse>('items/hot', { type }),
+  /** The catalog with filters: `year` ("2025-2026"), `conditions[]` ("imdb_rating>=7"), `sort`, `page`, `perpage`. */
+  items: (q: Q, bg = false) => get<ItemsResponse>('items', q, { bg }),
   search: (q: string) => get<ItemsResponse>('items/search', { q, perpage: 30 }).then((r) => r.items || []),
   similar: (id: number) => get<ItemsResponse>('items/similar', { id }).then((r) => r.items || []),
 

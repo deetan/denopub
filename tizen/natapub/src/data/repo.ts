@@ -35,7 +35,19 @@ export interface HomeData {
   freshMovies: Item[];
   freshSerials: Item[];
   hot: Item[];
+  /** Films from this year and last with IMDb ≥ 7 (Home row "IMDb 7+"). Absent in older caches. */
+  goodRecent?: Item[];
+  /** kino.pub `items/similar` of the last titles watched ("Similar to recent"). Absent in older caches. */
+  similar?: SimilarEntry[];
+  /** The account's other bookmark folders (e.g. "AV", the kid's list), one Home row each. */
+  lists?: BookmarkList[];
 }
+
+/** A kino.pub bookmark folder other than the wishlist. */
+export interface BookmarkList { id: number; title: string; items: Item[] }
+
+/** A recommended film and the recent title it came from (shown as the caption: «like X»). */
+export interface SimilarEntry { item: Item; because: string }
 
 export const episodeLabel = (e: ContinueEntry): string | null =>
   e.target.season != null ? 'S' + e.target.season + '·E' + e.target.episode : null;
@@ -86,14 +98,19 @@ export async function home(): Promise<HomeData> {
     }
     return old || [];
   }
+  const simP = part(prev ? prev.similar : undefined, () => similarRecent(), 'similar');
+  const listsP = part(prev ? prev.lists : undefined, () => otherLists(), 'lists');
   const r = await Promise.all([
     part(prev ? prev.continueWatching : undefined, () => continueWatching(), 'continue'),
     part(prev ? prev.wishlist : undefined, () => wishlist(), 'wishlist'),
     part(prev ? prev.freshMovies : undefined, () => kp.fresh('movie').then((x) => x.items || []), 'fresh movies'),
     part(prev ? prev.freshSerials : undefined, () => kp.fresh('serial').then((x) => x.items || []), 'fresh serials'),
     part(prev ? prev.hot : undefined, () => kp.hot('movie').then((x) => x.items || []), 'hot'),
+    part(prev ? prev.goodRecent : undefined, () => goodRecent(), 'good recent'),
   ]);
-  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4] };
+  const sim = await simP;
+  const lists = await listsP;
+  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: r[5], similar: sim, lists };
   prefs.saveCache('home', slimHome(d));
   return d;
 }
@@ -112,8 +129,107 @@ function slimHome(d: HomeData): HomeData {
     freshMovies: d.freshMovies.map(slim),
     freshSerials: d.freshSerials.map(slim),
     hot: d.hot.map(slim),
+    goodRecent: (d.goodRecent || []).map(slim),
+    similar: (d.similar || []).map((x) => ({ item: slim(x.item), because: x.because })),
+    lists: (d.lists || []).map((l) => ({ id: l.id, title: l.title, items: l.items.map(slim) })),
   };
 }
+
+const GOOD_MIN_IMDB = 7;
+const GOOD_MIN_VOTES = 1000; // a 9.1 from 40 votes is noise
+const GOOD_MAX = 40;
+
+/** First year of the "IMDb 7+" row: last year and this one ("films from the past 2 years"). */
+const goodFromYear = (): number => new Date().getFullYear() - 1;
+
+/**
+ * Films from last year and this one with IMDb ≥ 7, best first. Asks kino.pub to filter
+ * (`conditions[]=imdb_rating>=7`, UNVERIFIED) but filters again here, so the row is right even
+ * if kino.pub ignores or rejects the condition; reads popular-first pages until 40 are found.
+ */
+export async function goodRecent(): Promise<Item[]> {
+  const from = goodFromYear();
+  const to = new Date().getFullYear();
+  const q = { type: 'movie', year: from + '-' + to, 'conditions[]': 'imdb_rating>=' + GOOD_MIN_IMDB, sort: 'views-', perpage: 50 } as Record<string, string | number | undefined>;
+  const kept: Item[] = [];
+  const seen: Record<number, boolean> = {};
+  let read = 0;
+  for (let page = 1; page <= 6 && kept.length < GOOD_MAX; page++) {
+    let r;
+    try {
+      r = await kp.items(Object.assign({}, q, { page }), true);
+    } catch (e) {
+      if (page === 1 && q['conditions[]']) {
+        log('good recent: kino.pub refused conditions[] (' + (e as Error).message + '), filtering here only');
+        q['conditions[]'] = undefined;
+        page = 0;
+        continue;
+      }
+      throw e;
+    }
+    const items = r.items || [];
+    read += items.length;
+    items.forEach((it) => {
+      if (seen[it.id] || isSerial(it)) return;
+      seen[it.id] = true;
+      const votes = it.imdb_votes || 0;
+      if ((it.imdb_rating || 0) >= GOOD_MIN_IMDB && (it.year || 0) >= from && (votes === 0 || votes >= GOOD_MIN_VOTES)) kept.push(it);
+    });
+    const pages = r.pagination && r.pagination.total ? r.pagination.total : 1;
+    if (!items.length || page >= pages) break;
+  }
+  kept.sort((a, b) => (b.imdb_rating || 0) - (a.imdb_rating || 0) || (b.imdb_votes || 0) - (a.imdb_votes || 0));
+  log('good recent: ' + from + '-' + to + ' read ' + read + ', kept ' + kept.length + (kept.length ? ', top ' + kept[0].title + ' ' + kept[0].imdb_rating : ''));
+  return kept.slice(0, GOOD_MAX);
+}
+
+const SIMILAR_SEEDS = 4;
+const SIMILAR_PER_SEED = 12;
+const SIMILAR_MIN_IMDB = 6.5;
+
+/**
+ * Port of Android's «Похоже на недавнее»: kino.pub `items/similar` for the last 4 distinct titles
+ * in kino.pub history, films only, IMDb ≥ 6.5 (unknown counts as fine), interleaved by rank so
+ * every seed gets a turn. Drops the seeds, anything in history (2 pages) and unfinished films.
+ * Android also checks each pick with /watching; skipped here (40+ calls per Home load).
+ */
+export async function similarRecent(): Promise<SimilarEntry[]> {
+  const [h1, h2, unfinished] = await Promise.all([
+    kp.history(1),
+    kp.history(2).catch(() => [] as HistoryEntry[]),
+    kp.watchingMovies().catch(() => []),
+  ]);
+  const history = h1.concat(h2);
+  const touched: Record<number, boolean> = {};
+  history.forEach((h) => { touched[h.item.id] = true; });
+  unfinished.forEach((m) => { touched[m.id] = true; });
+  const seeds: Item[] = [];
+  history.forEach((h) => {
+    const it = h.item;
+    if (seeds.length < SIMILAR_SEEDS && (it.type || '').toLowerCase() !== '3d' && !seeds.some((x) => x.id === it.id)) seeds.push(it);
+  });
+  const lists = await Promise.all(seeds.map((seed) =>
+    kp.similar(seed.id).catch((e) => { log('similar ' + seed.id + ' failed: ' + (e as Error).message); return [] as Item[]; })
+      .then((items) => items
+        .filter((it) => (it.imdb_rating == null ? 7 : it.imdb_rating) >= SIMILAR_MIN_IMDB && (it.type || '').toLowerCase() !== '3d' && !isSerial(it))
+        .slice(0, SIMILAR_PER_SEED)
+        .map((item) => ({ item, because: displayName(seed.title) } as SimilarEntry)))));
+  const out: SimilarEntry[] = [];
+  const seen: Record<number, boolean> = {};
+  for (let rank = 0; rank < SIMILAR_PER_SEED; rank++) {
+    lists.forEach((l) => {
+      const x = l[rank];
+      if (!x || seen[x.item.id] || touched[x.item.id]) return;
+      seen[x.item.id] = true;
+      out.push(x);
+    });
+  }
+  log('similar: seeds ' + seeds.map((x) => x.id).join(',') + ' -> ' + out.length);
+  return out;
+}
+
+/** "Рус / Orig" → "Рус". */
+const displayName = (title: string): string => title.split(' / ')[0].trim();
 
 /**
  * Everything in progress, most recent first. History gives order and the last-touched episode;
@@ -302,6 +418,54 @@ export async function wishlist(): Promise<WishlistEntry[]> {
   log('wishlist: folder', folder, wishlistFolderInfo, '-> returned', items.length, 'items');
   const seen = prefs.seenWishlist();
   return items.map((item) => ({ item, isNew: seen.indexOf(item.id) < 0 }));
+}
+
+/**
+ * Every bookmark folder except the wishlist, in kino.pub's order, each with its items (Nata
+ * 2026-12-11: her kid's list "AV" must stay apart from "watch"). Empty folders are skipped.
+ */
+export async function otherLists(): Promise<BookmarkList[]> {
+  const wish = await wishlistFolder();
+  const folders = (await kp.bookmarkFolders()).filter((f) => f.id !== wish && f.count !== 0 && !spareWishlist(f.title));
+  const lists = await Promise.all(folders.map(async (f) => ({ id: f.id, title: f.title.trim(), items: await kp.bookmarkItems(f.id) })));
+  log('lists: ' + lists.map((l) => '"' + l.title + '" ' + l.items.length).join(', '));
+  return lists.filter((l) => l.items.length > 0);
+}
+
+/** Remove from any bookmark folder; kino.pub can hold an item twice, so repeat until it's gone. */
+export async function removeFromFolder(id: number, folder: number): Promise<void> {
+  for (let i = 0; i < 4; i++) {
+    await kp.removeBookmark(id, folder);
+    if (!(await kp.itemFolders(id)).some((f) => f.id === folder)) return;
+  }
+  log('lists:', id, 'still in folder', folder, 'after removal');
+}
+
+/**
+ * Another folder with a wishlist name (e.g. "Wishlist" made by an early Natapub before it read
+ * "watch"; Nata 2026-12-11 saw it as a second wishlist holding only «Маска»): not a list of its own.
+ */
+const spareWishlist = (title: string): boolean => WISHLIST_NAMES.indexOf(title.trim().toLowerCase()) >= 0;
+
+/** A bookmark folder and whether this title is in it (the title card's list picker). */
+export interface ListState { id: number; title: string; inIt: boolean }
+
+/** Every bookmark folder, the wishlist first, with this title's membership. */
+export async function listsFor(itemId: number): Promise<ListState[]> {
+  const wish = await wishlistFolder();
+  const [folders, mine] = await Promise.all([kp.bookmarkFolders(), kp.itemFolders(itemId)]);
+  const inIt: Record<number, boolean> = {};
+  mine.forEach((f) => { inIt[f.id] = true; });
+  // A spare wishlist-named folder stays only while this title is in it, so it can be taken out.
+  const all = folders.filter((f) => f.id === wish || !spareWishlist(f.title) || inIt[f.id])
+    .map((f) => ({ id: f.id, title: f.title.trim(), inIt: !!inIt[f.id] }));
+  return all.filter((f) => f.id === wish).concat(all.filter((f) => f.id !== wish));
+}
+
+/** Add to / remove from any bookmark folder. */
+export async function setInList(itemId: number, folder: number, on: boolean): Promise<void> {
+  if (!on) return removeFromFolder(itemId, folder);
+  if (!(await kp.itemFolders(itemId)).some((f) => f.id === folder)) await kp.addBookmark(itemId, folder);
 }
 
 export async function isInWishlist(id: number): Promise<boolean> {

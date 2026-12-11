@@ -107,6 +107,11 @@ function route(method: string, path: string, q: Record<string, string>, body: Re
   let m = /^v1\/items\/(\d+)$/.exec(path);
   if (m) return { item: db[Number(m[1])] };
   if (path === 'v1/items/fresh') return { items: Object.keys(db).map(Number).filter((id) => (q.type === 'serial') === (db[id].type === 'serial')).slice(0, 20).map((id) => db[id]) };
+  if (path === 'v1/items') {
+    // Catalog filter: fixture movies re-dated to this year / last, one page; the client filters IMDb.
+    const y = new Date().getFullYear();
+    return { items: Object.keys(db).map(Number).filter((id) => db[id].type !== 'serial').map((id) => Object.assign({}, db[id], { year: y - (id % 2) })), pagination: { total: 1 } };
+  }
   if (path === 'v1/items/hot') return { items: [15, 17, 19, 21, 23, 25].map((id) => db[id]) };
   if (path === 'v1/items/search') {
     const ql = String(q.q || '').toLowerCase();

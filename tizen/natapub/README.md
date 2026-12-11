@@ -119,6 +119,26 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   first; a failing or empty part keeps its old content. Back → first card, Back again within
   2.5 s exits. Focus stays on the card you left; Home reloads on every return and on
   `visibilitychange`.
+- **Other bookmark folders** (Nata 2026-12-11: "AV", her kid's list, must stay apart from "watch"):
+  every kino.pub folder except the wishlist gets its own Home row right after Wishlist, titled with the
+  folder name, in kino.pub's order; empty folders and spare wishlist-named ones (an old "Wishlist"
+  holding only «Маска») are skipped (`repo.otherLists`, log `lists: …`).
+  Long-press a card → «Remove from «AV»» (`repo.removeFromFolder`, repeats like the wishlist).
+- **List picker** (Nata 2026-12-11, like the site's dropdown): with more than one kino.pub folder the
+  title card's wishlist button reads «In «watch», «AV» ✓» / «Add to list…» and OK opens a menu of every
+  folder (wishlist first) with ✓ / +; OK toggles that folder (`repo.listsFor`, `repo.setInList`). Home
+  long-press menus have «Lists…» opening the same picker. One folder only → the old wishlist toggle.
+- **"Similar to recent"** row (Home, after Wishlist; Android's «Похоже на недавнее», Nata 2026-12-11 —
+  she has no IMDb ratings, so the other recommendation rows don't apply): kino.pub `items/similar` for
+  the last 4 distinct titles in history, films only, IMDb ≥ 6.5, 12 per seed interleaved by rank;
+  caption «like X» names the seed. Drops the seeds, history (2 pages) and unfinished films — no
+  per-title `/watching` check like Android's. `repo.similarRecent`; log `similar: seeds … -> N`.
+- **"Last 2 years' best"** row (Home, last, under Popular — Nata 2026-12-11; not on Android, Nata 2026-12-01): kino.pub
+  films from last year and this one (computed from today's date, so it moves every January) with IMDb ≥ 7 and ≥ 1000 votes, best rating first, up
+  to 40 (`repo.goodRecent`). Asks `items?type=movie&year=2025-2026&conditions[]=imdb_rating>=7&sort=views-`
+  (the condition is UNVERIFIED) and filters again on the TV, so it is right either way; reads up to
+  6 pages of 50. Log: `good recent: 2025-2026 read N, kept M, top …`. Thresholds at the top of the
+  function (`GOOD_MIN_IMDB`, `GOOD_MIN_VOTES`, `GOOD_MAX`, `goodFromYear`).
 - Long-press menus on Home (Continue and poster cards), writing to kino.pub.
 - Search (`src/ui/Search.tsx`, Android `ui/search`): the Search button top-right of Home (↑ from
   the first row, ↓/Back returns to the cards). A plain `<input>`; DOM focus opens the Tizen
@@ -129,11 +149,13 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   has DOM focus, `keys.ts` passes typing keys (Backspace, ← →) to the input instead of the screens.
 - Title card: poster, facts, genres, Russian plot (OK → full text), play/resume, wishlist,
   Started watching / Watching ✓, watched; seasons (long-press = whole season) and episodes
-  (long-press = toggle watched); Similar from kino.pub `items/similar`; self-retry when kino.pub
-  is down. Serials (2026-12-08, same as Android): season chips "Season N · 5/10" (✓ when done),
-  ← → across them switch the list; a legend line; one-line episode rows (✓ / ◐, "N. title",
-  "▶ here" on the resume one, "N min left" + thin bar, else the length); while focus is in seasons /
-  episodes / Similar the poster and plot fold into one title line.
+  (long-press = toggle watched) — episodes are a **row of 16:9 stills** (180 dp, ~4½ on screen,
+  scrolling one card at a time as ← → reach the edge; ✓ watched, progress line, «NEXT» on the
+  resume episode, which gets focus on ↓; a new season starts the row over). Android keeps a
+  vertical text list (Nata 2026-12-01: only a couple of rows fit under the header). Season chips
+  "Season N · 5/10" (✓ when done), ← → across them switch the row (Den 2026-12-08); while focus is
+  in seasons / episodes / Similar the poster and plot fold into one title line. Similar from
+  kino.pub `items/similar`; self-retry when kino.pub is down.
 - Player: file = highest `h` ≤ remembered max (HEVC preferred at equal height); quick jump with the
   growing step table and the signed distance; OK pause sign fading to a corner badge; ↓ OSD with
   scrub (step grows with hold, commits 0.9 s after release or on OK) and stats; ↓ tracks panel
@@ -228,7 +250,7 @@ same log sink).
 
 ## Not ported / differs from Android
 
-- Out of scope: Sport row (and its live preview), recommendations, IMDb (rating, English plot,
+- Out of scope: Sport row (and its live preview), Android's recommendation rows (the owner's movies service), IMDb (rating, English plot,
   trailers, "More like this" — IMDb answers 403 to the TV), kino.pub trailers, skip intro/credits,
   self-update.
 - Paintings: no CSS blur (far too slow here) — the backdrop is a 32×18 canvas copy of the painting
@@ -242,7 +264,8 @@ same log sink).
   playback test.
 - "Left in the credits" uses the last 5 % / last minute only (no intro/credits databases).
 - No scrub preview frame (Android dropped it too) and no audio-track / CC remote shortcuts.
-- Seasons → ↓ lands on the resume episode (Android lands on the nearest visible one).
+- Title card episodes: a horizontal row of stills (Android: a vertical text list); ↓ from the seasons
+  lands on the resume episode (Android lands on the nearest visible one).
 - Tizen has no "Background" coroutine context: the background lane is an explicit flag.
 
 ## Gotchas
