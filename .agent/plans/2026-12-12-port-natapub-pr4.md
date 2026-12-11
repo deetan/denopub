@@ -1,5 +1,5 @@
 # Port Natapub PR #4 features to denopub (Android)
-plan-status: active
+plan-status: parked — released v0.3.14, waiting for the TV check after self-update
 
 Owner 2026-12-12: "то что сделано в натапабе - перенеси в денопаб". Source: merge b1163bf
 (commits 0b558ae..8ecdf00 under tizen/natapub/). «Похоже на недавнее» already exists on Android

@@ -228,3 +228,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: "то что сделано в натапабе - перенеси в денопаб"; asked list-rows vs stills for the title
   card episodes: "второе" → denopub switches to the 16:9 still row like Natapub (season chips kept).
 - Delivery via GitHub self-update release (TV not reachable over adb).
+
+## 2026-12-12 — Implementer choices in v0.3.14 (not owner decisions; owner may overrule)
+- Resume badge on the episode stills reads «ДАЛЕЕ»; «Списки…» also in the recommendations menu;
+  spare wishlist folders matched by Android's wishlist names (no Natapub "watch"); folder `count` not
+  trusted, empty folders skipped after loading items.
