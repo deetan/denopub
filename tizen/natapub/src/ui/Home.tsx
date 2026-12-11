@@ -18,7 +18,7 @@ import {
 } from './common';
 import type { MenuAction } from './common';
 
-type Card = { kind: 'c'; e: ContinueEntry } | { kind: 'p'; item: Item; isNew?: boolean; wish?: boolean };
+type Card = { kind: 'c'; e: ContinueEntry } | { kind: 'p'; item: Item; isNew?: boolean; wish?: boolean; because?: string };
 
 interface Row { key: string; label: string; continue: boolean; cards: Card[]; badge?: string | null }
 
@@ -49,6 +49,8 @@ function rowsOf(d: HomeData): Row[] {
   const posters = (key: string, label: string, items: Item[]) => {
     if (items.length) rows.push({ key, label, continue: false, cards: items.map((item) => ({ kind: 'p', item } as Card)) });
   };
+  const sim = d.similar || [];
+  if (sim.length) rows.push({ key: 'sim', label: S.rowSimilar, continue: false, cards: sim.map((x) => ({ kind: 'p', item: x.item, because: x.because } as Card)) });
   posters('good', S.rowGoodRecent, d.goodRecent || []);
   posters('fm', S.rowNewMovies, d.freshMovies);
   posters('fs', S.rowNewSeries, d.freshSerials);
@@ -341,6 +343,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
     const it = c.item;
     const subtitle = row.key === 'w'
       ? (it.year ? String(it.year) : null)
+      : c.because ? S.likeTitle(c.because)
       : [it.year ? String(it.year) : null, it.imdb_rating ? 'IMDb ' + it.imdb_rating.toFixed(1) : null].filter(Boolean).join(' · ');
     return (
       <PosterCard

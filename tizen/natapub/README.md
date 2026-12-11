@@ -119,7 +119,12 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   first; a failing or empty part keeps its old content. Back → first card, Back again within
   2.5 s exits. Focus stays on the card you left; Home reloads on every return and on
   `visibilitychange`.
-- **"Last 2 years' best"** row (Home, after Wishlist; not on Android, Nata 2026-12-01): kino.pub
+- **"Similar to recent"** row (Home, after Wishlist; Android's «Похоже на недавнее», Nata 2026-12-11 —
+  she has no IMDb ratings, so the other recommendation rows don't apply): kino.pub `items/similar` for
+  the last 4 distinct titles in history, films only, IMDb ≥ 6.5, 12 per seed interleaved by rank;
+  caption «like X» names the seed. Drops the seeds, history (2 pages) and unfinished films — no
+  per-title `/watching` check like Android's. `repo.similarRecent`; log `similar: seeds … -> N`.
+- **"Last 2 years' best"** row (Home, after "Similar to recent"; not on Android, Nata 2026-12-01): kino.pub
   films from last year and this one (computed from today's date, so it moves every January) with IMDb ≥ 7 and ≥ 1000 votes, best rating first, up
   to 40 (`repo.goodRecent`). Asks `items?type=movie&year=2025-2026&conditions[]=imdb_rating>=7&sort=views-`
   (the condition is UNVERIFIED) and filters again on the TV, so it is right either way; reads up to

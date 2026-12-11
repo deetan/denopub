@@ -37,7 +37,12 @@ export interface HomeData {
   hot: Item[];
   /** Films from this year and last with IMDb ≥ 7 (Home row "IMDb 7+"). Absent in older caches. */
   goodRecent?: Item[];
+  /** kino.pub `items/similar` of the last titles watched ("Similar to recent"). Absent in older caches. */
+  similar?: SimilarEntry[];
 }
+
+/** A recommended film and the recent title it came from (shown as the caption: «like X»). */
+export interface SimilarEntry { item: Item; because: string }
 
 export const episodeLabel = (e: ContinueEntry): string | null =>
   e.target.season != null ? 'S' + e.target.season + '·E' + e.target.episode : null;
@@ -88,6 +93,7 @@ export async function home(): Promise<HomeData> {
     }
     return old || [];
   }
+  const simP = part(prev ? prev.similar : undefined, () => similarRecent(), 'similar');
   const r = await Promise.all([
     part(prev ? prev.continueWatching : undefined, () => continueWatching(), 'continue'),
     part(prev ? prev.wishlist : undefined, () => wishlist(), 'wishlist'),
@@ -96,7 +102,8 @@ export async function home(): Promise<HomeData> {
     part(prev ? prev.hot : undefined, () => kp.hot('movie').then((x) => x.items || []), 'hot'),
     part(prev ? prev.goodRecent : undefined, () => goodRecent(), 'good recent'),
   ]);
-  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: r[5] };
+  const sim = await simP;
+  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: r[5], similar: sim };
   prefs.saveCache('home', slimHome(d));
   return d;
 }
@@ -116,6 +123,7 @@ function slimHome(d: HomeData): HomeData {
     freshSerials: d.freshSerials.map(slim),
     hot: d.hot.map(slim),
     goodRecent: (d.goodRecent || []).map(slim),
+    similar: (d.similar || []).map((x) => ({ item: slim(x.item), because: x.because })),
   };
 }
 
@@ -166,6 +174,54 @@ export async function goodRecent(): Promise<Item[]> {
   log('good recent: ' + from + '-' + to + ' read ' + read + ', kept ' + kept.length + (kept.length ? ', top ' + kept[0].title + ' ' + kept[0].imdb_rating : ''));
   return kept.slice(0, GOOD_MAX);
 }
+
+const SIMILAR_SEEDS = 4;
+const SIMILAR_PER_SEED = 12;
+const SIMILAR_MIN_IMDB = 6.5;
+
+/**
+ * Port of Android's «Похоже на недавнее»: kino.pub `items/similar` for the last 4 distinct titles
+ * in kino.pub history, films only, IMDb ≥ 6.5 (unknown counts as fine), interleaved by rank so
+ * every seed gets a turn. Drops the seeds, anything in history (2 pages) and unfinished films.
+ * Android also checks each pick with /watching; skipped here (40+ calls per Home load).
+ */
+export async function similarRecent(): Promise<SimilarEntry[]> {
+  const [h1, h2, unfinished] = await Promise.all([
+    kp.history(1),
+    kp.history(2).catch(() => [] as HistoryEntry[]),
+    kp.watchingMovies().catch(() => []),
+  ]);
+  const history = h1.concat(h2);
+  const touched: Record<number, boolean> = {};
+  history.forEach((h) => { touched[h.item.id] = true; });
+  unfinished.forEach((m) => { touched[m.id] = true; });
+  const seeds: Item[] = [];
+  history.forEach((h) => {
+    const it = h.item;
+    if (seeds.length < SIMILAR_SEEDS && (it.type || '').toLowerCase() !== '3d' && !seeds.some((x) => x.id === it.id)) seeds.push(it);
+  });
+  const lists = await Promise.all(seeds.map((seed) =>
+    kp.similar(seed.id).catch((e) => { log('similar ' + seed.id + ' failed: ' + (e as Error).message); return [] as Item[]; })
+      .then((items) => items
+        .filter((it) => (it.imdb_rating == null ? 7 : it.imdb_rating) >= SIMILAR_MIN_IMDB && (it.type || '').toLowerCase() !== '3d' && !isSerial(it))
+        .slice(0, SIMILAR_PER_SEED)
+        .map((item) => ({ item, because: displayName(seed.title) } as SimilarEntry)))));
+  const out: SimilarEntry[] = [];
+  const seen: Record<number, boolean> = {};
+  for (let rank = 0; rank < SIMILAR_PER_SEED; rank++) {
+    lists.forEach((l) => {
+      const x = l[rank];
+      if (!x || seen[x.item.id] || touched[x.item.id]) return;
+      seen[x.item.id] = true;
+      out.push(x);
+    });
+  }
+  log('similar: seeds ' + seeds.map((x) => x.id).join(',') + ' -> ' + out.length);
+  return out;
+}
+
+/** "Рус / Orig" → "Рус". */
+const displayName = (title: string): string => title.split(' / ')[0].trim();
 
 /**
  * Everything in progress, most recent first. History gives order and the last-touched episode;

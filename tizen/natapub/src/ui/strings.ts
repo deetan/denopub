@@ -48,6 +48,8 @@ export const S = {
   rowNewSeries: 'New series',
   rowPopular: 'Popular',
   rowGoodRecent: "Last 2 years' best",
+  rowSimilar: 'Similar to recent',
+  likeTitle: (t: string) => 'like «' + t + '»',
   newCount: (n: number) => n + ' new',
   newEpisodes: (n: number) => '+' + n + ' new',
   timeLeft: (sec: number) => formatMinutes(sec) + ' left',
