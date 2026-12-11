@@ -123,6 +123,10 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   every kino.pub folder except the wishlist gets its own Home row right after Wishlist, titled with the
   folder name, in kino.pub's order; empty folders are skipped (`repo.otherLists`, log `lists: …`).
   Long-press a card → «Remove from «AV»» (`repo.removeFromFolder`, repeats like the wishlist).
+- **List picker** (Nata 2026-12-11, like the site's dropdown): with more than one kino.pub folder the
+  title card's wishlist button reads «In «watch», «AV» ✓» / «Add to list…» and OK opens a menu of every
+  folder (wishlist first) with ✓ / +; OK toggles that folder (`repo.listsFor`, `repo.setInList`). Home
+  long-press menus have «Lists…» opening the same picker. One folder only → the old wishlist toggle.
 - **"Similar to recent"** row (Home, after Wishlist; Android's «Похоже на недавнее», Nata 2026-12-11 —
   she has no IMDb ratings, so the other recommendation rows don't apply): kino.pub `items/similar` for
   the last 4 distinct titles in history, films only, IMDb ≥ 6.5, 12 per seed interleaved by rank;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { kp } from '../api/kinopub';
 import { isSerial } from '../api/models';
 import type { Item, Video } from '../api/models';
+import type { MenuAction } from './common';
 import * as repo from '../data/repo';
 import type { ResumeTarget } from '../data/repo';
 import { displayTitle, otherTitle } from '../format';
@@ -10,7 +11,7 @@ import { KEY, Press, useKeys } from '../keys';
 import type { KeyEv } from '../keys';
 import { log } from '../log';
 import type { Nav } from './App';
-import { ChipRow, FixedRow, Img, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll } from './common';
+import { ActionMenu, ChipRow, FixedRow, Img, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll } from './common';
 
 /** marktime stores time without changing status: "in progress" = time > 0, not finished. */
 function resumeSec(v: Video): number {
@@ -86,6 +87,9 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
   const [item, setItem] = useState<Item | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wishlisted, setWishlisted] = useState<boolean | null>(null);
+  // Every bookmark folder with this title's membership (null until loaded / on failure → old toggle).
+  const [lists, setLists] = useState<repo.ListState[] | null>(null);
+  const [menu, setMenu] = useState<{ title: string; actions: MenuAction[] } | null>(null);
   const [similar, setSimilar] = useState<Item[]>([]);
   const [season, setSeason] = useState<number | null>(null);
   const [row, setRow] = useState('actions');
@@ -133,6 +137,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
   }, [id, reloads]);
   useEffect(() => {
     repo.isInWishlist(id).then(setWishlisted, () => setWishlisted(null));
+    repo.listsFor(id).then(setLists, () => setLists(null));
     kp.similar(id).then((xs) => {
       const seen: Record<number, boolean> = {};
       setSimilar(xs.filter((s) => {
@@ -199,7 +204,21 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
     if (fr.key === 'plot') setShowPlot(true);
     else if (fr.key === 'actions') {
       if (col === 0) nav.play(resume || { itemId: it.id, season: seasons[0] ? seasons[0].number : null, episode: 1, startSec: 0 });
-      else if (col === 1) {
+      else if (col === 1 && lists && lists.length > 1) {
+        // Several kino.pub lists (watch, AV…): pick one, like the site's dropdown (Nata 2026-12-11).
+        setMenu({
+          title: S.listsTitle(titleRu),
+          actions: lists.map((l) => ({
+            label: S.listItem(l.title, l.inIt), hint: S.listHint(l.inIt),
+            run: () => act(l.inIt ? S.removedFromList(l.title) : S.addedToList(l.title), async () => {
+              await repo.setInList(it.id, l.id, !l.inIt);
+              const fresh = await repo.listsFor(it.id);
+              setLists(fresh);
+              setWishlisted(fresh[0] ? fresh[0].inIt : null);
+            }),
+          })),
+        });
+      } else if (col === 1) {
         const on = wishlisted !== true;
         act(on ? S.addedToWishlist : S.removedFromWishlist, async () => setWishlisted(await repo.setWishlisted(it.id, on)));
       } else if (col === 2) {
@@ -260,7 +279,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
     else if (e.code === KEY.UP) verticalTo(ri - 1);
     else if (e.code === KEY.DOWN) verticalTo(ri + 1);
     return true;
-  }, active && !showPlot);
+  }, active && !showPlot && !menu);
 
   if (!item) {
     return (
@@ -320,7 +339,9 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
       <ChipRow id={'d:' + id + ':actions'} focusKey={fr.key + col} viewW={864}>
         <div class="btnrow" style={{ display: 'flex', padding: '0 6px' }}>
           {btn(0, playLabel, true)}
-          {btn(1, wishlisted === true ? S.inWishlist : S.toWishlist)}
+          {btn(1, lists && lists.length > 1
+            ? (lists.some((l) => l.inIt) ? S.inLists(lists.filter((l) => l.inIt).map((l) => l.title)) : S.toLists)
+            : wishlisted === true ? S.inWishlist : S.toWishlist)}
           {btn(2, watching ? S.watchingOn : S.startedWatching)}
           {btn(3, fullyWatched ? S.watchedOn : S.markWatched)}
         </div>
@@ -382,6 +403,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
         </div>
       )}
       {showPlot ? <PlotDialog title={titleRu} ru={item.plot || ''} onClose={() => setShowPlot(false)} /> : null}
+      {menu ? <ActionMenu title={menu.title} actions={menu.actions} onClose={() => setMenu(null)} /> : null}
       {toast ? <div class="toast">{toast}</div> : null}
     </div>
   );

@@ -232,6 +232,17 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const setWatching = (id: number) => act(S.addedToContinue, async () => repo.setWatching(await kp.item(id), true));
   const setItemWatched = (id: number) => act(S.markedWatched, async () => repo.setItemWatched(await kp.item(id), true));
 
+  /** Every kino.pub list with a tick where the title is; OK toggles that list (the site's dropdown). */
+  function listsMenu(id: number, title: string) {
+    repo.listsFor(id).then((ls) => setMenu({
+      title: S.listsTitle(title),
+      actions: ls.map((l) => ({
+        label: S.listItem(l.title, l.inIt), hint: S.listHint(l.inIt),
+        run: () => act(l.inIt ? S.removedFromList(l.title) : S.addedToList(l.title), () => repo.setInList(id, l.id, !l.inIt)),
+      })),
+    }), (e) => showToast(S.failed((e as Error).message)));
+  }
+
   function itemMenu(item: Item, inWishlist: boolean, list?: { id: number; title: string }) {
     const id = item.id;
     setMenu({
@@ -242,6 +253,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
         inWishlist
           ? { label: S.removeFromWishlist, run: () => setWishlisted(id, false) }
           : { label: S.addToWishlist, run: () => setWishlisted(id, true) },
+        { label: S.lists, run: () => listsMenu(id, displayTitle(item.title)) },
         { label: S.startedWatching, hint: S.startedWatchingHint, run: () => setWatching(id) },
         { label: S.markWatched, run: () => setItemWatched(id) },
       ],
@@ -261,6 +273,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       { label: e.isSerial ? S.markSeriesWatched : S.markWatched, run: () => setItemWatched(e.itemId) },
       { label: S.removeFromContinue, hint: S.removeFromContinueHint, run: () => act(S.removedFromContinue, () => repo.removeFromContinue(e.itemId)) },
       { label: S.addToWishlist, run: () => setWishlisted(e.itemId, true) },
+      { label: S.lists, run: () => listsMenu(e.itemId, displayTitle(e.title)) },
     );
     setMenu({ title: displayTitle(e.title), actions });
   }

@@ -441,6 +441,25 @@ export async function removeFromFolder(id: number, folder: number): Promise<void
   log('lists:', id, 'still in folder', folder, 'after removal');
 }
 
+/** A bookmark folder and whether this title is in it (the title card's list picker). */
+export interface ListState { id: number; title: string; inIt: boolean }
+
+/** Every bookmark folder, the wishlist first, with this title's membership. */
+export async function listsFor(itemId: number): Promise<ListState[]> {
+  const wish = await wishlistFolder();
+  const [folders, mine] = await Promise.all([kp.bookmarkFolders(), kp.itemFolders(itemId)]);
+  const inIt: Record<number, boolean> = {};
+  mine.forEach((f) => { inIt[f.id] = true; });
+  const all = folders.map((f) => ({ id: f.id, title: f.title.trim(), inIt: !!inIt[f.id] }));
+  return all.filter((f) => f.id === wish).concat(all.filter((f) => f.id !== wish));
+}
+
+/** Add to / remove from any bookmark folder. */
+export async function setInList(itemId: number, folder: number, on: boolean): Promise<void> {
+  if (!on) return removeFromFolder(itemId, folder);
+  if (!(await kp.itemFolders(itemId)).some((f) => f.id === folder)) await kp.addBookmark(itemId, folder);
+}
+
 export async function isInWishlist(id: number): Promise<boolean> {
   const folder = await wishlistFolder();
   return (await kp.itemFolders(id)).some((f) => f.id === folder);
