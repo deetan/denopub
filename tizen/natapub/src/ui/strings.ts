@@ -67,6 +67,8 @@ export const S = {
   openCard: 'Open title',
   addToWishlist: 'Add to wishlist',
   removeFromWishlist: 'Remove from wishlist',
+  removeFromList: (t: string) => 'Remove from «' + t + '»',
+  removedFromList: (t: string) => 'Removed from «' + t + '»',
   startedWatching: 'Started watching',
   startedWatchingHint: 'add to Continue',
   markWatched: 'Mark watched',

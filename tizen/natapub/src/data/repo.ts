@@ -39,7 +39,12 @@ export interface HomeData {
   goodRecent?: Item[];
   /** kino.pub `items/similar` of the last titles watched ("Similar to recent"). Absent in older caches. */
   similar?: SimilarEntry[];
+  /** The account's other bookmark folders (e.g. "AV", the kid's list), one Home row each. */
+  lists?: BookmarkList[];
 }
+
+/** A kino.pub bookmark folder other than the wishlist. */
+export interface BookmarkList { id: number; title: string; items: Item[] }
 
 /** A recommended film and the recent title it came from (shown as the caption: «like X»). */
 export interface SimilarEntry { item: Item; because: string }
@@ -94,6 +99,7 @@ export async function home(): Promise<HomeData> {
     return old || [];
   }
   const simP = part(prev ? prev.similar : undefined, () => similarRecent(), 'similar');
+  const listsP = part(prev ? prev.lists : undefined, () => otherLists(), 'lists');
   const r = await Promise.all([
     part(prev ? prev.continueWatching : undefined, () => continueWatching(), 'continue'),
     part(prev ? prev.wishlist : undefined, () => wishlist(), 'wishlist'),
@@ -103,7 +109,8 @@ export async function home(): Promise<HomeData> {
     part(prev ? prev.goodRecent : undefined, () => goodRecent(), 'good recent'),
   ]);
   const sim = await simP;
-  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: r[5], similar: sim };
+  const lists = await listsP;
+  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: r[5], similar: sim, lists };
   prefs.saveCache('home', slimHome(d));
   return d;
 }
@@ -124,6 +131,7 @@ function slimHome(d: HomeData): HomeData {
     hot: d.hot.map(slim),
     goodRecent: (d.goodRecent || []).map(slim),
     similar: (d.similar || []).map((x) => ({ item: slim(x.item), because: x.because })),
+    lists: (d.lists || []).map((l) => ({ id: l.id, title: l.title, items: l.items.map(slim) })),
   };
 }
 
@@ -410,6 +418,27 @@ export async function wishlist(): Promise<WishlistEntry[]> {
   log('wishlist: folder', folder, wishlistFolderInfo, '-> returned', items.length, 'items');
   const seen = prefs.seenWishlist();
   return items.map((item) => ({ item, isNew: seen.indexOf(item.id) < 0 }));
+}
+
+/**
+ * Every bookmark folder except the wishlist, in kino.pub's order, each with its items (Nata
+ * 2026-12-11: her kid's list "AV" must stay apart from "watch"). Empty folders are skipped.
+ */
+export async function otherLists(): Promise<BookmarkList[]> {
+  const wish = await wishlistFolder();
+  const folders = (await kp.bookmarkFolders()).filter((f) => f.id !== wish && f.count !== 0);
+  const lists = await Promise.all(folders.map(async (f) => ({ id: f.id, title: f.title.trim(), items: await kp.bookmarkItems(f.id) })));
+  log('lists: ' + lists.map((l) => '"' + l.title + '" ' + l.items.length).join(', '));
+  return lists.filter((l) => l.items.length > 0);
+}
+
+/** Remove from any bookmark folder; kino.pub can hold an item twice, so repeat until it's gone. */
+export async function removeFromFolder(id: number, folder: number): Promise<void> {
+  for (let i = 0; i < 4; i++) {
+    await kp.removeBookmark(id, folder);
+    if (!(await kp.itemFolders(id)).some((f) => f.id === folder)) return;
+  }
+  log('lists:', id, 'still in folder', folder, 'after removal');
 }
 
 export async function isInWishlist(id: number): Promise<boolean> {
