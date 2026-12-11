@@ -217,3 +217,9 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: "Сделай, пожалуйста, чтобы новинки для меня показывали рейтинг IMDb на главной странице."
   Then, when the TV wasn't reachable over adb: "Нет, не надо, выложи на GitHub … она сама обновится."
 - Done: cards read year · IMDb · reason; released as v0.3.13; the TV picks it up via self-update.
+
+## 2026-12-12 — Merged Nata's Natapub PR #4
+- Owner: "замержи, если там всё нормально, собери билд и выложи".
+- Reviewed (R6 path kept, R7 untouched, kino.pub writes only on user action), `npm run build` ok, merged
+  (b1163bf). Accepted Nata's 16:9 episode-still row replacing the one-line episode rows in Natapub.
+- Not deployed from here: the Samsung TV (192.168.0.10) is on another network; Nata already runs this build.
