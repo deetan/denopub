@@ -51,7 +51,7 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   `RecsState.refreshed`): what's on screen there joins that row's `seen` set and the next pick comes
   from the rest, until the pool runs dry (then `seen` resets); also rebuilds if > 3 h old. A title
   belongs to the first row whose pool has it (`owner` map), so rows never repeat each other and one
-  row's ↻ leaves the others unchanged. The card caption is the reason (person / «как X» / «ваша ★N»). Every Home start
+  row's ↻ leaves the others unchanged. The card caption is the reason (person / «как X» / «ваша ★N»); «Новинки для вас» cards read year · IMDb rating · reason (`freshSubtitle` in `HomeScreen.kt`, spliced in at display so cached rows show it). Every Home start
   also asks the service for its `computedAt` (`limit=1`); if it moved since the rows were built
   (the service recomputes 2 min after a rating, after a sync that changed ratings, and nightly), the
   TV rebuilds. A service snapshot older than 7 days triggers `POST /api/recommendations/compute`. Long-press a rec card → «Убрать из рекомендаций» (or «Вернуть»): hidden locally
