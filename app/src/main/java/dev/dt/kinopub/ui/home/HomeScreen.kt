@@ -142,11 +142,24 @@ fun HomeScreen(
         }
     }
 
-    fun itemMenu(id: Long, title: String, inWishlist: Boolean) {
+    /** «Списки…»: every kino.pub folder, ✓ where the title is; OK toggles that folder (the site's dropdown). */
+    fun listsMenu(id: Long, title: String) = vm.lists(id) { ls ->
+        menu = "Списки · $title" to ls.map { l ->
+            MenuAction(
+                (if (l.inIt) "✓  " else "+  ") + l.title,
+                if (l.inIt) "OK — убрать из этого списка" else "OK — добавить в этот список",
+            ) { vm.setInList(id, l.id, l.title, !l.inIt) }
+        }
+    }
+
+    /** [list] = the other-folder row this card sits in: adds «Убрать из «X»». */
+    fun itemMenu(id: Long, title: String, inWishlist: Boolean, list: dev.dt.kinopub.data.BookmarkList? = null) {
         menu = title to listOfNotNull(
             MenuAction("Открыть карточку") { onOpen(id) },
+            list?.let { l -> MenuAction("Убрать из «${l.title}»") { vm.removeFromList(id, l.id, l.title) } },
             if (inWishlist) MenuAction("Убрать из вишлиста") { vm.setWishlisted(id, false) }
             else MenuAction("Добавить в вишлист") { vm.setWishlisted(id, true) },
+            MenuAction("Списки…") { listsMenu(id, title) },
             MenuAction("Начал смотреть", "добавить в «Продолжить»") { vm.setWatching(id) },
             MenuAction("Отметить просмотренным") { watchedThenRate(id) },
         )
@@ -170,6 +183,7 @@ fun HomeScreen(
             if (removed) MenuAction("Вернуть в рекомендации") { c.recs.dismiss(item, on = false) }
             else MenuAction("Убрать из рекомендаций", "не моё — учесть в подборе") { c.recs.dismiss(item) },
             MenuAction("Добавить в вишлист") { vm.setWishlisted(item.id, true) },
+            MenuAction("Списки…") { listsMenu(item.id, name) },
             MenuAction("Начал смотреть", "добавить в «Продолжить»") { vm.setWatching(item.id) },
             MenuAction("Отметить просмотренным") { watchedThenRate(item.id) },
         )
@@ -193,6 +207,7 @@ fun HomeScreen(
             },
             MenuAction("Убрать из «Продолжить»", "очистить историю на kino.pub") { vm.removeFromContinue(e.itemId) },
             MenuAction("Добавить в вишлист") { vm.setWishlisted(e.itemId, true) },
+            MenuAction("Списки…") { listsMenu(e.itemId, splitTitle(e.title).first) },
         )
     }
 
@@ -377,6 +392,14 @@ fun HomeScreen(
         }
 
         val onMenu: (Item) -> Unit = { itemMenu(it.id, splitTitle(it.title).first, inWishlist = false) }
+        // The account's other bookmark folders (a kid's list…), one row each, right after the wishlist.
+        // Keyed by folder id: two folders may share a title, or be named like a built-in row.
+        data.lists.forEach { l ->
+            posterRow(
+                l.title, l.items, onOpen, { itemMenu(it.id, splitTitle(it.title).first, inWishlist = false, list = l) }, track,
+                key = "list:${l.id}", subtitle = { it.year?.toString() },
+            )
+        }
         // Personal recommendations: pools rebuilt every 12 h, a weighted shuffle shown (new each
         // day and on ↻). The reason ("Christopher Nolan", "как «Жизнь Пи»") is the card's caption.
         recRows.forEachIndexed { i, (row, picks) ->
@@ -426,6 +449,7 @@ fun HomeScreen(
         posterRow("Новые фильмы", data.freshMovies, onOpen, onMenu, track)
         posterRow("Новые сериалы", data.freshSerials, onOpen, onMenu, track)
         posterRow("Популярное", data.hot, onOpen, onMenu, track)
+        posterRow("Лучшее за 2 года", data.goodRecent, onOpen, onMenu, track)
     }
         // Always-visible search entry, top-right; ↑ from the first row reaches it. A newer
         // release adds «Обновление» to its left (ui/home/UpdateButton.kt).
@@ -479,9 +503,11 @@ fun HomeScreen(
 private fun androidx.compose.foundation.lazy.LazyListScope.posterRow(
     title: String, items: List<Item>, onOpen: (Long) -> Unit, onMenu: (Item) -> Unit,
     track: Modifier.(String) -> Modifier,
+    key: String = title,
+    subtitle: (Item) -> String? = { listOfNotNull(it.year?.toString(), it.imdbRating?.let { r -> "IMDb %.1f".format(r) }).joinToString(" · ") },
 ) {
     if (items.isEmpty()) return
-    item(title) {
+    item(key) {
         Section(title) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = K.screenPadH),
@@ -491,12 +517,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.posterRow(
                     PosterCard(
                         title = splitTitle(it.title).first,
                         image = it.posters?.medium,
-                        subtitle = listOfNotNull(it.year?.toString(), it.imdbRating?.let { r -> "IMDb %.1f".format(r) })
-                            .joinToString(" · "),
+                        subtitle = subtitle(it),
                         onClick = { onOpen(it.id) },
                         onLongClick = { onMenu(it) },
                         serial = it.isSerial,
-                        modifier = Modifier.track("$title:${it.id}"),
+                        modifier = Modifier.track("$key:${it.id}"),
                     )
                 }
             }

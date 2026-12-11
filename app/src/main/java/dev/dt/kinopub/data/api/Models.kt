@@ -49,6 +49,7 @@ data class Item(
     val posters: Posters? = null,
     val imdb: Long? = null,                      // numeric IMDb id → "tt" + 7 digits
     @SerialName("imdb_rating") val imdbRating: Double? = null,
+    @SerialName("imdb_votes") val imdbVotes: Int? = null,
     @SerialName("kinopoisk_rating") val kinopoiskRating: Double? = null,
     val genres: List<Named> = emptyList(),
     val quality: Int? = null,           // max quality, e.g. 2160

@@ -87,6 +87,25 @@ class HomeViewModel(
     fun setWishlisted(id: Long, on: Boolean) =
         act(if (on) "Добавлено в вишлист" else "Убрано из вишлиста") { repo.setWishlisted(id, on) }
 
+    /** «Убрать из «X»» on a card of another bookmark folder's row. */
+    fun removeFromList(id: Long, folder: Long, title: String) =
+        act("Убрано из «$title»") { repo.removeFromFolder(id, folder) }
+
+    /** List picker: add to / remove from one folder. */
+    fun setInList(id: Long, folder: Long, title: String, on: Boolean) =
+        act(if (on) "Добавлено в «$title»" else "Убрано из «$title»") { repo.setInList(id, folder, on) }
+
+    /** Loads every folder with this title's membership for «Списки…»; a failure shows a message. */
+    fun lists(id: Long, onReady: (List<dev.dt.kinopub.data.ListState>) -> Unit) {
+        viewModelScope.launch {
+            runCatching { repo.listsFor(id) }.fold(onReady) { e ->
+                _state.value = _state.value.copy(message = "Не получилось: ${e.message}")
+                kotlinx.coroutines.delay(2_500)
+                _state.value = _state.value.copy(message = null)
+            }
+        }
+    }
+
     fun setWatching(id: Long) = act("Добавлено в «Продолжить»") { repo.setWatching(repo.item(id), true) }
 
     private val dwell = mutableMapOf<Long, kotlinx.coroutines.Job>()

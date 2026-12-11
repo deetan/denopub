@@ -31,6 +31,13 @@ class FakeKinopub : KinopubService {
     var hot: List<Item> = emptyList()
     /** Folder → bookmarked item ids. kino.pub can hold the same item twice (R4). */
     val bookmarks = ConcurrentHashMap<Long, MutableList<Long>>().apply { put(WISHLIST_FOLDER, mutableListOf()) }
+    /** The account's folders, in kino.pub's order. */
+    var folders: List<BookmarkFolder> = listOf(BookmarkFolder(WISHLIST_FOLDER, "Wishlist"))
+    /** `GET items` catalogue (served in pages of `perpage`) and the queries made to it. */
+    var catalog: List<Item> = emptyList()
+    /** kino.pub rejects `conditions[]` with an error. */
+    @Volatile var conditionsRefused = false
+    val itemsQueries = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     /** Sleeping Chromecast: no network, every call throws. */
     @Volatile var offline = false
@@ -46,6 +53,13 @@ class FakeKinopub : KinopubService {
     override suspend fun fresh(type: String, page: Int) = run { net(); ItemsResponse(fresh) }
     override suspend fun hot(type: String) = run { net(); ItemsResponse(hot) }
     override suspend fun search(q: String) = run { net(); ItemsResponse(emptyList()) }
+    override suspend fun items(type: String, year: String?, condition: String?, sort: String?, page: Int, perpage: Int): ItemsResponse {
+        net()
+        itemsQueries += "type=$type year=$year cond=$condition sort=$sort page=$page perpage=$perpage"
+        if (conditionsRefused && condition != null) throw IOException("400 bad conditions")
+        val pages = (catalog.size + perpage - 1) / perpage
+        return ItemsResponse(catalog.drop((page - 1) * perpage).take(perpage), dev.dt.kinopub.data.api.Pagination(total = pages, current = page, perpage = perpage))
+    }
 
     override suspend fun watchingSerials(): List<WatchingSerial> { net(); return serials }
     override suspend fun watchingMovies(): List<WatchingMovie> { net(); return movies }
@@ -61,7 +75,7 @@ class FakeKinopub : KinopubService {
     override suspend fun toggleWatchlist(id: Long): Boolean { net(); return true }
     override suspend fun clearHistory(itemId: Long) = net()
 
-    override suspend fun bookmarkFolders(): List<BookmarkFolder> { net(); return listOf(BookmarkFolder(WISHLIST_FOLDER, "Wishlist")) }
+    override suspend fun bookmarkFolders(): List<BookmarkFolder> { net(); return folders }
     override suspend fun bookmarkItems(folder: Long, page: Int): ItemsResponse {
         net()
         return ItemsResponse(bookmarks[folder].orEmpty().toList().map { items.getValue(it) })
@@ -69,13 +83,13 @@ class FakeKinopub : KinopubService {
     override suspend fun createBookmarkFolder(title: String): BookmarkFolder? { net(); return null }
     override suspend fun itemFolders(item: Long): List<BookmarkFolder> {
         net()
-        return bookmarks.filterValues { item in it }.keys.map { BookmarkFolder(it, "Wishlist") }
+        return bookmarks.filterValues { item in it }.keys.map { id -> folders.firstOrNull { it.id == id } ?: BookmarkFolder(id, "?") }
     }
     /** Like kino.pub with a duplicate: one call removes one copy. */
     override suspend fun removeBookmark(item: Long, folder: Long) {
         net(); removeCalls.incrementAndGet(); bookmarks[folder]?.remove(item)
     }
-    override suspend fun addBookmark(item: Long, folder: Long) { net(); bookmarks.getValue(folder) += item }
+    override suspend fun addBookmark(item: Long, folder: Long) { net(); bookmarks.getOrPut(folder) { mutableListOf() } += item }
 }
 
 class FakePrefs : RepoPrefs {

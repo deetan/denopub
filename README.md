@@ -20,10 +20,15 @@ is built around three jobs, in order of how often they come up:
    favourites to rewatch. They come from your IMDb ratings (via the movies service) and kino.pub's
    "similar" titles, skip anything already watched, and show the reason under each card. The
    last card of each row, «↻ Другие», shows other titles for that row; the mix changes every day.
-4. **What's new.** New movies, new serials, and popular titles on kino.pub.
+4. **What's new.** New movies, new serials, popular titles on kino.pub, and «Лучшее за 2 года»
+   (films from last year and this one with IMDb 7+, best first).
+
+Every other kino.pub bookmark folder (say, a child's list) gets its own row right after the wishlist.
+«Списки…» in the long-press menu — and the wishlist button on a title card, when there is more than
+one folder — shows every list with ✓ / + to add or remove the title, like the site's dropdown.
 
 Long-press any card for actions: mark watched, "Начал смотреть", remove from Continue, wishlist
-add/remove. In a title card, long-press an episode or season to toggle it watched. Every action is
+add/remove, «Убрать из «X»» on another list's row. In a title card, long-press an episode or season to toggle it watched. Every action is
 written to kino.pub immediately, so the official apps and the website see the same state. The title
 card also shows the English IMDb description (OK on the description opens it in full) and
 IMDb/kino.pub trailers, a «Похожие» row at the bottom (IMDb's "More like this" that kino.pub has), and a **rate on IMDb** button (1–10, shows your current rating). When a

@@ -92,6 +92,11 @@ References (all GET, no auth nuance): `/v1/types` -> `[{id,title}]` ids: movie, 
 ### `GET /v1/items`
 Params: `type`; `title` (>=3 chars, LIKE); `genre` (comma ids); `country` (comma ids); `year` (`2020` or `2015-2020`); `finished` (0/1 serials); `actor`, `director` (`A1,A2+A3` = A1 OR (A2 AND A3)); `letter`; `conditions[]` (e.g. `year>=2020`, AND-ed; repeated key); `force[]` (`quality`,`advert`,`erotic` skip user filters); `quality[]` (quality ids; [filmax] `quality=4` = 2160p-only filter); `sort` default `updated-` (`-` suffix = DESC per docs; [filmax] says `sort=-field` DESC verified live - CONFLICT, UNVERIFIED: test both). Sort fields: id, year, title, created, updated, rating, views, watchers. `page`, `perpage`.
 
+Used by: «Лучшее за 2 года» (`Repository.goodRecent`, `KinopubService.items`) sends
+`type=movie&year=Y-1-Y&conditions[]=imdb_rating>=7&sort=views-&perpage=50&page=N`. Whether kino.pub
+honours `conditions[]=imdb_rating>=7` and `sort=views-` is UNVERIFIED (no live test was made); the app
+re-filters locally and retries page 1 without `conditions[]` if it errors.
+
 ### Item (list entry)
 ```json
 {"id":1,"title":"A / Original","type":"movie","subtype":"multi|''","year":2006,

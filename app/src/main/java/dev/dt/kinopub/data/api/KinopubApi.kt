@@ -86,6 +86,8 @@ class KinopubApi(
             ?.takeIf { it.startsWith("http") }
     }.getOrNull()
 
+    override suspend fun items(type: String, year: String?, condition: String?, sort: String?, page: Int, perpage: Int): ItemsResponse =
+        get("items", "type" to type, "year" to year, "conditions[]" to condition, "sort" to sort, "page" to page, "perpage" to perpage)
     override suspend fun search(q: String): ItemsResponse = get("items/search", "q" to q, "perpage" to 30)
     /** kino.pub's own "similar titles" for an item. */
     suspend fun similar(id: Long): List<Item> = get<ItemsResponse>("items/similar", "id" to id).items

@@ -25,11 +25,33 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
 - **Wishlist** = bookmark folder `Wishlist` (also matches "Хочу посмотреть"), auto-created.
   "New" = not yet focused for 1.5 s on the TV. Removal repeats until `get-item-folders` confirms
   (kino.pub can store duplicates); the row shows a duplicated bookmark once (`distinctBy id`).
+  `wishlistFolder()` is behind a `Mutex` (Home loads the wishlist and the other folders in parallel;
+  both must not create the folder).
+- **Other bookmark folders** (ported from Natapub, 2026-12-12; Nata's kid's list «AV»): every folder
+  except the wishlist and *spare wishlist-named* ones (another folder matching `WISHLIST_NAMES`, e.g.
+  an old second "Wishlist") gets its own Home row right after the wishlist, in kino.pub's order,
+  folder title as label, year-only caption (`HomeData.lists`, `Repository.otherLists`). Empty folders
+  are skipped after loading (`BookmarkFolder.count` defaults to 0 when kino.pub omits it, so it is not
+  trusted). One failed folder fails the whole part → the previous rows stay (R6); a clean empty load
+  removes the row (R4). Long-press adds «Убрать из «X»» (`removeFromFolder`: repeat
+  `remove-item` until `get-item-folders` confirms, log `lists: … still in folder` if not).
+- **List picker** («Списки…» in every Home long-press menu; the title card's wishlist button when the
+  account has more than one folder): every folder, wishlist first, «✓» / «+» per folder, OK toggles
+  (`listsFor` / `setInList`). A spare wishlist-named folder is listed only while the title is in it.
+  Toggling the wishlist folder goes through `setWishlisted` (R4 + its `wishlist:` log line). With a
+  single folder the button stays the old «В вишлист» / «В вишлисте ✓» toggle.
 - **Home reload** (`Repository.home()` → `homePart`): a row whose load **fails** keeps its previous
   content (R6, sleeping Chromecast); a row that loads fine but **empty** is shown empty (R4, removing
   the last wishlist/Continue item). `continueWatching` throws when its list is empty because
   `/watching` checks failed, so a dead network counts as a failure. Fresh/hot rows are never really
-  empty, so for them empty still means "didn't load".
+  empty, so for them empty still means "didn't load". `HomeData.lists` / `goodRecent` have defaults
+  so a `home.json` written by an older version still loads.
+- **«Лучшее за 2 года»** (ported from Natapub): the last Home row, under «Популярное». kino.pub
+  `GET items?type=movie&year=Y-1-Y&conditions[]=imdb_rating>=7&sort=views-&perpage=50` (condition
+  and sort UNVERIFIED), up to 6 pages until 40 kept, then filtered again here (`goodRecentFilter`):
+  films only, IMDb ≥ 7, ≥ 1000 IMDb votes (0/missing = unknown, kept), best first by rating then
+  votes, max 40. If page 1 errors with `conditions[]`, it asks again without it. Background lane;
+  log `good recent: …`. Caption year · IMDb, like the other catalogue rows.
 - **Recommendations** (`data/Recommender.kt`, `data/api/MoviesRecs.kt`, `AppContainer.recs`): five
   Home rows after the wishlist — «Новинки для вас · Y-3–Y», «Похоже на недавнее», «Смотреть с
   ребёнком», «Вечер вдвоём», «Пересмотреть любимое». **Films only** (owner, 2026-11-07: no series in any row;
@@ -122,11 +144,14 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   `caching.graphql.imdb.com` — imdb.com HTML is behind an anti-bot wall) played in `TrailerScreen`.
   **Serials** (owner 2026-12-08: the episode list was nearly invisible): no trailer row; season chips
   «Сезон N · 5/10» (✓ when done; moving across them switches the list; entering the row lands on the
-  selected season via `focusRestorer`); a one-line legend; one-line episode rows (✓ watched / ◐
-  started, "N. title", «▶ здесь» on the one to resume, «осталось N мин» + thin bar, else length); the
-  list scrolls the resume episode into view and `focusRestorer` lands on it. While focus is anywhere
+  selected season via `focusRestorer`); under them one row of 16:9 episode stills (`EpisodeStill`,
+  180 dp ≈ 4½ on screen, kino.pub `thumbnail`; owner 2026-12-12 chose Natapub's stills over the old
+  one-line rows): ✓ watched, thin progress line when started, «ДАЛЕЕ» on the one to resume,
+  "N. title" and «просмотрена» / «осталось N мин» / length under it; no focus zoom (border). A season
+  switch scrolls the row to one card before the resume episode and `focusRestorer` lands on it; the
+  LazyRow brings the next card in one at a time at the edge. While focus is anywhere
   in seasons / episodes / poster rows, poster + plot fold into one title line (the action row stays,
-  so ↑ from the chips has a target) — about 9 rows show at 1080p.
+  so ↑ from the chips has a target).
   Long-press: episode → toggle watched; season chip → toggle the whole season.
   **«Похожие»** (owner, 2026-11-07): IMDb's "More like this" (`ImdbClient.moreLikeThis`, GraphQL
   `moreLikeThisTitles`, 24, IMDb's order — the owner prefers it to kino.pub's), each found on kino.pub

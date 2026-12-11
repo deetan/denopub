@@ -109,6 +109,10 @@ fun DetailsScreen(
         }
     }
     LaunchedEffect(id) { wishlisted = runCatching { c.repository.isInWishlist(id) }.getOrNull() }
+    // Every bookmark folder with this title's membership; null (not loaded / failed) or a single
+    // folder → the plain wishlist toggle.
+    var lists by remember { mutableStateOf<List<dev.dt.kinopub.data.ListState>?>(null) }
+    LaunchedEffect(id) { lists = runCatching { c.repository.listsFor(id) }.getOrNull() }
     // Extra info: English plot + trailers from IMDb, and kino.pub's own trailer.
     var imdb by remember { mutableStateOf<dev.dt.kinopub.data.api.ImdbInfo?>(null) }
     var kpTrailer by remember { mutableStateOf<String?>(null) }
@@ -327,10 +331,37 @@ fun DetailsScreen(
                         },
                     )
                 }
+                val ls = lists?.takeIf { l -> l.size > 1 }
                 OutlinedButton(onClick = {
-                    val on = wishlisted != true
-                    act(if (on) "Добавлено в вишлист" else "Убрано из вишлиста") { wishlisted = c.repository.setWishlisted(it.id, on) }
-                }) { Text(if (wishlisted == true) "В вишлисте ✓" else "В вишлист") }
+                    if (ls != null) {
+                        // Several kino.pub lists: pick one, ✓ = it's there, OK toggles (the site's dropdown).
+                        menu = "Списки · $titleRu" to ls.map { l ->
+                            MenuAction(
+                                (if (l.inIt) "✓  " else "+  ") + l.title,
+                                if (l.inIt) "OK — убрать из этого списка" else "OK — добавить в этот список",
+                            ) {
+                                act(if (l.inIt) "Убрано из «${l.title}»" else "Добавлено в «${l.title}»") {
+                                    c.repository.setInList(it.id, l.id, !l.inIt)
+                                    val fresh = c.repository.listsFor(it.id)
+                                    lists = fresh
+                                    wishlisted = fresh.firstOrNull()?.inIt
+                                }
+                            }
+                        }
+                    } else {
+                        val on = wishlisted != true
+                        act(if (on) "Добавлено в вишлист" else "Убрано из вишлиста") { wishlisted = c.repository.setWishlisted(it.id, on) }
+                    }
+                }) {
+                    Text(
+                        when {
+                            ls == null -> if (wishlisted == true) "В вишлисте ✓" else "В вишлист"
+                            ls.any { l -> l.inIt } -> "В " + ls.filter { l -> l.inIt }.joinToString { l -> "«${l.title}»" } + " ✓"
+                            else -> "В список…"
+                        },
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 OutlinedButton(onClick = {
                     act(if (watching) "Убрано из «Продолжить»" else "Добавлено в «Продолжить»") {
                         if (watching) c.repository.removeFromContinue(it.id) else c.repository.setWatching(it, true)
@@ -415,41 +446,47 @@ fun DetailsScreen(
                         ) { Text(label) }
                     }
                 }
-                Text(
-                    "✓ просмотрена  ·  ◐ начата  ·  долгое OK — отметить просмотренной или снять отметку",
-                    style = MaterialTheme.typography.labelSmall, color = K.muted, modifier = Modifier.padding(start = 20.dp),
-                )
+                // Episodes: one row of 16:9 stills (~4½ on screen at 1080p), like Natapub (owner,
+                // 2026-12-12: "второе"). Entering the row lands on the episode to resume (ДАЛЕЕ badge).
                 val episodes = it.seasons.firstOrNull { s -> s.number == season }?.episodes.orEmpty()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val epsState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val resumeFocus = remember { FocusRequester() }
                 val resumeIdx = episodes.indexOfFirst { e -> resume?.season == season && e.number == resume?.episode }
-                LaunchedEffect(season, resume) {
-                    listState.scrollToItem((resumeIdx - 2).coerceAtLeast(0))
-                }
+                // A new season starts its row over, one card before the resume episode (else the first);
+                // an off-screen card isn't composed and couldn't take focus.
+                LaunchedEffect(season, resume) { epsState.scrollToItem((resumeIdx - 1).coerceAtLeast(0)) }
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    // Entering the list lands on the episode to resume (else the nearest row).
-                    modifier = if (resumeIdx >= 0) Modifier.focusRestorer(resumeFocus) else Modifier,
                 ) {
-                    items(episodes, key = { e -> e.id }) { e ->
-                        val isResume = resume?.season == season && resume?.episode == e.number
-                        EpisodeRow(
-                            e,
-                            isResume = isResume,
-                            focus = if (isResume) resumeFocus else null,
-                            onClick = { onPlay(ResumeTarget(it.id, season, e.number, resumeSec(e))) },
-                            // Long-press: toggle "просмотрено" right away (no menu).
-                            onLongClick = {
-                                season?.let { s ->
-                                    val watched = e.watching?.status == 1
-                                    act(if (watched) "S$s·E${e.number}: отметка снята" else "S$s·E${e.number} просмотрена", watched = !watched) {
-                                        c.repository.setEpisodeWatched(it.id, s, e.number, !watched)
-                                    }
-                                }
-                            },
-                        )
+                    if (episodes.isNotEmpty()) item("eps") {
+                        LazyRow(
+                            state = epsState,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = if (resumeIdx >= 0) Modifier.focusRestorer(resumeFocus) else Modifier,
+                        ) {
+                            items(episodes, key = { e -> e.id }) { e ->
+                                val isResume = resume?.season == season && resume?.episode == e.number
+                                EpisodeStill(
+                                    e,
+                                    isResume = isResume,
+                                    focus = if (isResume) resumeFocus else null,
+                                    onClick = { onPlay(ResumeTarget(it.id, season, e.number, resumeSec(e))) },
+                                    // Long-press: toggle "просмотрено" right away (no menu).
+                                    onLongClick = {
+                                        season?.let { s ->
+                                            val watched = e.watching?.status == 1
+                                            act(if (watched) "S$s·E${e.number}: отметка снята" else "S$s·E${e.number} просмотрена", watched = !watched) {
+                                                c.repository.setEpisodeWatched(it.id, s, e.number, !watched)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                     if (related.isNotEmpty()) item("related") { RelatedRow(related, onOpen, Modifier.padding(top = 16.dp)) }
                     if (similar.isNotEmpty()) item("similar") { SimilarRow(similar, onOpen, Modifier.padding(top = 16.dp)) }
@@ -522,57 +559,62 @@ private fun shortTrailerName(raw: String): String {
 private fun resumeSec(v: Video): Int = v.watching?.takeIf { it.status != 1 }?.time ?: 0
 
 /**
- * One line per episode: ✓ watched / ◐ started, "5. Title", «▶ здесь» on the one to resume,
- * how much is left (+ a thin bar) or the length. Long-press toggles watched.
+ * One episode as a 16:9 still (kino.pub's thumbnail): ✓ when watched, a progress line when started,
+ * «ДАЛЕЕ» on the one to resume; "5. Title" and the state (просмотрена / осталось … / length) under it.
+ * No zoom on focus (the row would clip it): a border instead. Long-press toggles watched.
  */
 @Composable
-private fun EpisodeRow(e: Video, isResume: Boolean, focus: FocusRequester?, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun EpisodeStill(e: Video, isResume: Boolean, focus: FocusRequester?, onClick: () -> Unit, onLongClick: () -> Unit) {
     val watched = e.watching?.status == 1
     val sec = resumeSec(e)
-    val shape = RoundedCornerShape(6.dp)
-    androidx.tv.material3.Surface(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-            containerColor = if (isResume) K.surface else Color.Transparent,
-            contentColor = K.text,
-            focusedContainerColor = K.surfaceHi,
-            focusedContentColor = K.text,
-        ),
-        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
-        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
-            focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(2.dp, K.accent), shape = shape),
-        ),
-        modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val shape = RoundedCornerShape(8.dp)
+    Column(Modifier.width(EPISODE_W), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.tv.material3.Card(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            shape = androidx.tv.material3.CardDefaults.shape(shape),
+            border = androidx.tv.material3.CardDefaults.border(
+                focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(3.dp, K.accent), shape = shape),
+            ),
+            scale = androidx.tv.material3.CardDefaults.scale(focusedScale = 1f),
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
         ) {
-            Text(
-                when { watched -> "✓"; sec > 0 -> "◐"; else -> "" },
-                color = if (watched) K.accent else K.text, style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.width(20.dp),
-            )
-            Text(
-                "${e.number}. ${e.title?.takeIf { t -> t.isNotBlank() } ?: "Серия ${e.number}"}",
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium, color = if (watched) K.muted else K.text,
-                modifier = Modifier.weight(1f),
-            )
-            if (isResume) Text("▶ здесь", style = MaterialTheme.typography.labelMedium, color = K.accent)
-            if (!watched && sec > 0 && e.duration > 0) {
-                ProgressLine(sec.toFloat() / e.duration, Modifier.width(72.dp), height = 3.dp)
+            Box(Modifier.fillMaxSize().background(K.surfaceHi)) {
+                AsyncImage(e.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (isResume) Text(
+                    "ДАЛЕЕ", style = MaterialTheme.typography.labelMedium, color = K.onAccent,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp)).background(K.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                if (watched) Text(
+                    "✓", style = MaterialTheme.typography.labelMedium, color = K.onAccent,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp)).background(K.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                if (!watched && sec > 0 && e.duration > 0) {
+                    ProgressLine(sec.toFloat() / e.duration, Modifier.align(Alignment.BottomStart), height = 3.dp)
+                }
             }
-            Text(
-                if (!watched && sec > 0) "осталось ${formatMinutes((e.duration - sec).coerceAtLeast(0))}" else formatMinutes(e.duration),
-                style = MaterialTheme.typography.labelMedium, color = K.muted, maxLines = 1,
-            )
         }
+        Text(
+            "${e.number}. ${e.title?.takeIf { t -> t.isNotBlank() }?.let { t -> splitTitle(t).first } ?: "Серия ${e.number}"}",
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium, color = if (watched) K.muted else K.text,
+        )
+        Text(
+            when {
+                watched -> "просмотрена"
+                sec > 0 -> "осталось ${formatMinutes((e.duration - sec).coerceAtLeast(0))}"
+                else -> formatMinutes(e.duration)
+            },
+            style = MaterialTheme.typography.labelMedium, color = K.muted, maxLines = 1,
+        )
     }
 }
+
+/** ~4½ stills across a 1080p screen (960 dp minus the side insets). */
+private val EPISODE_W = 180.dp
 
 private fun isFullyWatched(item: Item): Boolean =
     if (item.seasons.isNotEmpty()) item.seasons.all { s -> s.episodes.all { it.watching?.status == 1 } }

@@ -223,3 +223,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Reviewed (R6 path kept, R7 untouched, kino.pub writes only on user action), `npm run build` ok, merged
   (b1163bf). Accepted Nata's 16:9 episode-still row replacing the one-line episode rows in Natapub.
 - Not deployed from here: the Samsung TV (192.168.0.10) is on another network; Nata already runs this build.
+
+## 2026-12-12 — Port Natapub PR #4 to denopub, including the 16:9 episode stills
+- Owner: "то что сделано в натапабе - перенеси в денопаб"; asked list-rows vs stills for the title
+  card episodes: "второе" → denopub switches to the 16:9 still row like Natapub (season chips kept).
+- Delivery via GitHub self-update release (TV not reachable over adb).

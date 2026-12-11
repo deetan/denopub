@@ -9,6 +9,7 @@ import dev.dt.kinopub.data.prefs.RepoPrefs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withLock
 
 /** Where to start playback: one tap on a home card goes straight here. */
 @kotlinx.serialization.Serializable
@@ -40,6 +41,13 @@ data class ContinueEntry(
 @kotlinx.serialization.Serializable
 data class WishlistEntry(val item: Item, val isNew: Boolean)
 
+/** A kino.pub bookmark folder other than the wishlist (e.g. a kid's list): one Home row each. */
+@kotlinx.serialization.Serializable
+data class BookmarkList(val id: Long, val title: String, val items: List<Item>)
+
+/** A bookmark folder and whether a title is in it (the list picker). */
+data class ListState(val id: Long, val title: String, val inIt: Boolean)
+
 @kotlinx.serialization.Serializable
 data class HomeData(
     val continueWatching: List<ContinueEntry>,   // all, most recent first
@@ -47,6 +55,9 @@ data class HomeData(
     val freshMovies: List<Item>,
     val freshSerials: List<Item>,
     val hot: List<Item>,
+    // Defaults: home.json written by older versions has neither field and must still load (R6).
+    val lists: List<BookmarkList> = emptyList(),   // other bookmark folders, after the wishlist
+    val goodRecent: List<Item> = emptyList(),      // «Лучшее за 2 года», last row
 ) {
     val newInWishlist: Int get() = wishlist.count { it.isNew }
     val continueAdult: List<ContinueEntry> get() = continueWatching.filterNot { it.isKids }
@@ -107,6 +118,21 @@ internal fun resumeEntry(item: Item, info: WatchingInfo, newEpisodes: Int, expli
  * truth (the last wishlist item was removed) unless [emptyMeansFailed]: the fresh/hot catalogue rows
  * are never really empty, so for them empty still means "didn't load".
  */
+/**
+ * «Лучшее за 2 года» filter, pure: films (no serials) from [fromYear] on with IMDb ≥ 7 and ≥ 1000
+ * votes (0/missing votes = unknown, kept), each id once, best first by rating then votes, max 40.
+ */
+internal fun goodRecentFilter(items: List<Item>, fromYear: Int): List<Item> =
+    items.distinctBy { it.id }
+        .filter { !it.isSerial && (it.imdbRating ?: 0.0) >= GOOD_MIN_IMDB && (it.year ?: 0) >= fromYear }
+        .filter { val v = it.imdbVotes ?: 0; v == 0 || v >= GOOD_MIN_VOTES }
+        .sortedWith(compareByDescending<Item> { it.imdbRating ?: 0.0 }.thenByDescending { it.imdbVotes ?: 0 })
+        .take(GOOD_MAX)
+
+internal const val GOOD_MIN_IMDB = 7.0
+internal const val GOOD_MIN_VOTES = 1000 // a 9.1 from 40 votes is noise
+internal const val GOOD_MAX = 40
+
 internal fun <T> homePart(old: List<T>?, loaded: Result<List<T>>, emptyMeansFailed: Boolean = false): List<T> =
     loaded.getOrNull()?.takeIf { !(emptyMeansFailed && it.isEmpty()) } ?: old.orEmpty()
 
@@ -128,7 +154,9 @@ class Repository(
         runCatching { homeCache.writeText(cacheJson.encodeToString(HomeData.serializer(), d)) }
     }
 
-    private var wishlistFolderId: Long? = null
+    @Volatile private var wishlistFolderId: Long? = null
+    // wishlist() and otherLists() load in parallel; without this both could create the folder.
+    private val wishlistFolderLock = kotlinx.coroutines.sync.Mutex()
 
     /**
      * A part that fails keeps its previous content (R6: an offline load once wiped Home down to the
@@ -145,7 +173,10 @@ class Repository(
         val fm = async { part(prev?.freshMovies, emptyMeansFailed = true) { api.fresh("movie").items } }
         val fs = async { part(prev?.freshSerials, emptyMeansFailed = true) { api.fresh("serial").items } }
         val hot = async { part(prev?.hot, emptyMeansFailed = true) { api.hot("movie").items } }
-        HomeData(cont.await(), wish.await(), fm.await(), fs.await(), hot.await()).also(::saveHome)
+        // Other folders: an empty result is the truth (last item removed), a failure keeps the rows.
+        val lists = async { part(prev?.lists) { otherLists() } }
+        val good = async(dev.dt.kinopub.data.api.KinopubApi.Background) { part(prev?.goodRecent, emptyMeansFailed = true) { goodRecent() } }
+        HomeData(cont.await(), wish.await(), fm.await(), fs.await(), hot.await(), lists.await(), good.await()).also(::saveHome)
     }
 
     /**
@@ -247,14 +278,104 @@ class Repository(
 
     // ---------- Wishlist = a kinopub bookmark folder ----------
 
-    private suspend fun wishlistFolder(): Long {
-        wishlistFolderId?.let { return it }
+    private suspend fun wishlistFolder(): Long = wishlistFolderId ?: wishlistFolderLock.withLock {
+        wishlistFolderId?.let { return@withLock it }
         val folders = api.bookmarkFolders()
         val found = folders.firstOrNull { it.title.trim().lowercase() in WISHLIST_NAMES }
         val id = found?.id ?: api.createBookmarkFolder(WISHLIST_TITLE)?.id
             ?: api.bookmarkFolders().first { it.title == WISHLIST_TITLE }.id
         wishlistFolderId = id
-        return id
+        id
+    }
+
+    /** Another folder with a wishlist name (an old spare "Wishlist"): not a list of its own. */
+    private fun spareWishlist(title: String) = title.trim().lowercase() in WISHLIST_NAMES
+
+    /**
+     * Every bookmark folder except the wishlist (and spare wishlist-named ones), in kino.pub's
+     * order, with its items; empty folders are skipped. One failed folder fails the whole part, so
+     * Home keeps the previous rows (R6).
+     */
+    suspend fun otherLists(): List<BookmarkList> = coroutineScope {
+        val wish = wishlistFolder()
+        api.bookmarkFolders().filter { it.id != wish && !spareWishlist(it.title) }
+            .map { f -> async { BookmarkList(f.id, f.title.trim(), api.bookmarkItems(f.id).items.distinctBy { it.id }) } }
+            .awaitAll()
+            .also { ls -> android.util.Log.i("denopub", "lists: " + ls.joinToString { "\"${it.title}\" ${it.items.size}" }) }
+            .filter { it.items.isNotEmpty() }
+    }
+
+    /** Every folder, the wishlist first, with this title's membership (the list picker). */
+    suspend fun listsFor(itemId: Long): List<ListState> = coroutineScope {
+        val wish = wishlistFolder()
+        val folders = async { api.bookmarkFolders() }
+        val mine = api.itemFolders(itemId).map { it.id }.toSet()
+        // A spare wishlist-named folder stays only while this title is in it, so it can be taken out.
+        val all = folders.await().filter { it.id == wish || !spareWishlist(it.title) || it.id in mine }
+            .distinctBy { it.id }
+            .map { ListState(it.id, it.title.trim(), it.id in mine) }
+        all.filter { it.id == wish } + all.filter { it.id != wish }
+    }
+
+    /** Add to / remove from any folder; the wishlist goes through [setWishlisted] (R4, its log line). */
+    suspend fun setInList(itemId: Long, folder: Long, on: Boolean) {
+        if (folder == wishlistFolder()) { setWishlisted(itemId, on); return }
+        if (on) {
+            if (api.itemFolders(itemId).none { it.id == folder }) api.addBookmark(itemId, folder)
+        } else removeFromFolder(itemId, folder)
+    }
+
+    /** «Убрать из «X»»: like the wishlist (R4), repeats until `get-item-folders` confirms. Returns true if still in. */
+    suspend fun removeFromFolder(itemId: Long, folder: Long): Boolean {
+        if (folder == wishlistFolder()) return setWishlisted(itemId, false)
+        return removeUntilGone(itemId, folder, "lists")
+    }
+
+    /** kino.pub can hold the same item in a folder more than once; remove until it's gone. */
+    private suspend fun removeUntilGone(itemId: Long, folder: Long, tag: String): Boolean {
+        repeat(4) {
+            api.removeBookmark(itemId, folder)
+            if (api.itemFolders(itemId).none { it.id == folder }) return false
+        }
+        android.util.Log.w("denopub", "$tag: $itemId still in folder $folder after removal")
+        return api.itemFolders(itemId).any { it.id == folder }
+    }
+
+    // ---------- «Лучшее за 2 года» ----------
+
+    /**
+     * Films from last year and this one with IMDb ≥ 7, best first ([goodRecentFilter]). Asks kino.pub
+     * to filter (`conditions[]=imdb_rating>=7`, UNVERIFIED) but filters again here; reads up to 6
+     * popular-first pages until 40 are kept. If page 1 is refused with the condition, asks without.
+     */
+    suspend fun goodRecent(): List<Item> {
+        val to = java.util.Calendar.getInstance().apply { timeInMillis = now() }.get(java.util.Calendar.YEAR)
+        val from = to - 1
+        var condition: String? = "imdb_rating>=${GOOD_MIN_IMDB.toInt()}"
+        val read = ArrayList<Item>()
+        var page = 1
+        while (page <= 6) {
+            val r = try {
+                api.items("movie", "$from-$to", condition, "views-", page, 50)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (page == 1 && condition != null) {
+                    android.util.Log.w("denopub", "good recent: kino.pub refused conditions[] (${e.message?.take(120)}), filtering here only")
+                    condition = null
+                    continue
+                }
+                throw e
+            }
+            read += r.items
+            val pages = r.pagination?.total?.takeIf { it > 0 } ?: 1
+            if (r.items.isEmpty() || page >= pages || goodRecentFilter(read, from).size >= GOOD_MAX) break
+            page++
+        }
+        return goodRecentFilter(read, from).also { kept ->
+            android.util.Log.i("denopub", "good recent: $from-$to read ${read.size}, kept ${kept.size}" +
+                (kept.firstOrNull()?.let { ", top ${it.title} ${it.imdbRating}" } ?: ""))
+        }
     }
 
     suspend fun wishlist(): List<WishlistEntry> {
@@ -320,12 +441,8 @@ class Repository(
             return true
         }
         // kino.pub can hold the same item in a folder more than once; remove until it's gone.
-        repeat(4) {
-            api.removeBookmark(itemId, folder)
-            if (api.itemFolders(itemId).none { it.id == folder }) return false
-        }
-        android.util.Log.w("denopub", "wishlist: $itemId still in folder $folder after removal")
-        return api.itemFolders(itemId).any { it.id == folder }
+        // Logs "wishlist: <id> still in folder <f> after removal" if it never goes (R4 check).
+        return removeUntilGone(itemId, folder, "wishlist")
     }
 
     /**

@@ -9,6 +9,11 @@ interface KinopubService {
     suspend fun fresh(type: String, page: Int = 1): ItemsResponse
     suspend fun hot(type: String): ItemsResponse
     suspend fun search(q: String): ItemsResponse
+    /**
+     * The catalogue with filters (`GET items`): [year] "2025-2026", [condition] one `conditions[]`
+     * value ("imdb_rating>=7", UNVERIFIED), [sort] ("views-").
+     */
+    suspend fun items(type: String, year: String?, condition: String?, sort: String?, page: Int, perpage: Int): ItemsResponse
 
     suspend fun watchingSerials(): List<WatchingSerial>
     suspend fun watchingMovies(): List<WatchingMovie>
