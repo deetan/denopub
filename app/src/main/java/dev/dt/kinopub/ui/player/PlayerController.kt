@@ -339,6 +339,12 @@ class PlayerController(
         playEpisode(next.first, next.second)
     }
 
+    /** Media ⏮ / the «‹ Предыдущая» button: the episode before this one, across seasons. */
+    fun playPrev() {
+        val p = _ui.value.prev ?: return
+        playEpisode(p.season, p.episode)
+    }
+
     /** Played to the end: that one is watched; the next starts (from its own saved spot). */
     private fun onEnded() {
         val it = item ?: return

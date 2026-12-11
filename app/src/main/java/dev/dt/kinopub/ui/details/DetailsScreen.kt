@@ -40,12 +40,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
-import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
@@ -142,6 +143,27 @@ fun DetailsScreen(
             .filter(::ok).distinctBy { s -> s.id }.take(24)
     }
 
+    // «Оригинал и версии»: IMDb connections (original ↔ remakes/national versions, spin-offs,
+    // prequel/sequel), each found on kino.pub like «Похожие»; captions say how it's related.
+    var related by remember { mutableStateOf<List<Pair<Item, String>>>(emptyList()) }
+    LaunchedEffect(item?.imdb != null) {
+        val cur = item ?: return@LaunchedEffect
+        val links = cur.imdb?.let { c.imdb.related(it) }.orEmpty()
+        if (links.isEmpty()) return@LaunchedEffect
+        val found = arrayOfNulls<Pair<Item, String>>(links.size)
+        kotlinx.coroutines.coroutineScope {
+            links.forEachIndexed { i, l ->
+                launch {
+                    found[i] = c.recs.kinopubFor(l.tconst, l.title, l.year, l.alt)
+                        ?.takeIf { s -> s.id != id && !s.type.equals("3D", true) }?.let { s -> s to l.kind }
+                    related = found.filterNotNull().distinctBy { p -> p.first.id }
+                }
+            }
+        }
+        c.recs.saveMapping()
+        android.util.Log.i("denopub", "related ${cur.imdb}: imdb ${links.size} -> kino.pub ${related.size}")
+    }
+
     // Set by a "mark watched" write; once the re-read item is fully watched, offer an IMDb rating
     // (always — if he rated it before, the dialog shows that rating and Back keeps it).
     var rateIfDone by remember { mutableStateOf(false) }
@@ -214,6 +236,14 @@ fun DetailsScreen(
         )
     }
 
+    // Serials: the episode list (with «Похожие» as its last item) only gets the height left under
+    // the header — with poster, plot and trailers that was one or two rows (owner, 2026-12-08:
+    // "практически вообще невозможно увидеть список всех серий"). While focus is anywhere below the
+    // action row (seasons, episodes, poster rows) the poster and plot fold into one title line.
+    // Serials have no trailer row at all (owner: "убери там трейлеры"); movies keep it.
+    val serial = it.seasons.isNotEmpty()
+    var belowFocused by remember { mutableStateOf(false) }
+    val folded = serial && belowFocused
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize()
@@ -223,6 +253,11 @@ fun DetailsScreen(
                 .padding(horizontal = K.screenPadH, vertical = K.screenPadV),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (folded) Text(
+                listOfNotNull(titleRu, it.year?.toString()).joinToString("  ·  "),
+                style = MaterialTheme.typography.titleLarge, color = K.text, maxLines = 1,
+            )
+            if (!folded) {
             // Header: poster + facts + plot
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 AsyncImage(
@@ -268,10 +303,11 @@ fun DetailsScreen(
                     }
                 }
             }
+            }
 
             // Actions: primary first (focused), then toggles that write to kino.pub
             val r = resume
-            val hasTrailers = kpTrailer != null || !imdb?.videos.isNullOrEmpty()
+            val hasTrailers = !serial && (kpTrailer != null || !imdb?.videos.isNullOrEmpty())
             // ↓ from the actions goes to the trailers row (geometry alone skipped it to seasons).
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -313,7 +349,7 @@ fun DetailsScreen(
                 kpTrailer?.let { add(TrailerChip("Трейлер · kino.pub", null, it)) }
                 imdb?.videos?.forEach { v -> add(TrailerChip(v.name, v.seconds, v.url)) }
             }
-            if (trailers.isNotEmpty()) {
+            if (hasTrailers && trailers.isNotEmpty()) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     // Room for the focus zoom: without it the focused chip is clipped by the row.
@@ -330,16 +366,39 @@ fun DetailsScreen(
                 }
             }
 
-            // Seasons → episodes
-            if (it.seasons.isNotEmpty()) {
+            // Seasons → episodes. Everything from here down folds the header away while focused.
+            if (serial) Column(
+                Modifier.onFocusChanged { f -> belowFocused = f.hasFocus },
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                // One requester per chip, attached always: moving a requester onto the chip that
+                // just took focus changed its modifier chain and dropped focus (see gotchas).
+                val seasonFocus = remember(it.id) { it.seasons.associate { s -> s.number to FocusRequester() } }
+                val chipsState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(it.id) {
+                    val i = it.seasons.indexOfFirst { s -> s.number == season }
+                    if (i > 0) chipsState.scrollToItem(i)
+                }
                 LazyRow(
+                    state = chipsState,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     // Room for the focus zoom: without it the focused chip is clipped by the row.
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                    // Coming down from the actions lands on the selected season, not the nearest chip.
+                    modifier = Modifier.focusRestorer(seasonFocus[season] ?: FocusRequester.Default),
                 ) {
                     items(it.seasons, key = { s -> s.number }) { s ->
                         val left = s.episodes.count { e -> e.watching?.status != 1 }
-                        val label = "Сезон ${s.number}" + if (left == 0) " ✓" else ""
+                        val seen = s.episodes.size - left
+                        val label = "Сезон ${s.number}" + when {
+                            left == 0 -> " ✓"
+                            seen > 0 -> " · $seen/${s.episodes.size}"
+                            else -> ""
+                        }
+                        // Moving across the chips switches the list below (no OK needed).
+                        val chip = Modifier
+                            .focusRequester(seasonFocus.getValue(s.number))
+                            .onFocusChanged { f -> if (f.isFocused) season = s.number }
                         // Long-press: mark the whole season watched (or unwatched if it already is).
                         val toggleSeason = {
                             val done = left == 0
@@ -347,21 +406,39 @@ fun DetailsScreen(
                                 c.repository.setSeasonWatched(it.id, s.number, !done)
                             }
                         }
-                        if (s.number == season) Button(onClick = { season = s.number }, onLongClick = toggleSeason) { Text(label) }
-                        else OutlinedButton(onClick = { season = s.number }, onLongClick = toggleSeason) { Text(label) }
+                        // Focus selects the season, so the chip's structure must not change with it: one
+                        // OutlinedButton (same border) for every chip, only the colors differ. Swapping
+                        // in a Button disposed the focused chip and focus fell back to «Смотреть».
+                        OutlinedButton(
+                            onClick = { season = s.number }, onLongClick = toggleSeason, modifier = chip,
+                            colors = if (s.number == season) androidx.tv.material3.ButtonDefaults.colors() else androidx.tv.material3.OutlinedButtonDefaults.colors(),
+                        ) { Text(label) }
                     }
                 }
+                Text(
+                    "✓ просмотрена  ·  ◐ начата  ·  долгое OK — отметить просмотренной или снять отметку",
+                    style = MaterialTheme.typography.labelSmall, color = K.muted, modifier = Modifier.padding(start = 20.dp),
+                )
                 val episodes = it.seasons.firstOrNull { s -> s.number == season }?.episodes.orEmpty()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val resumeFocus = remember { FocusRequester() }
+                val resumeIdx = episodes.indexOfFirst { e -> resume?.season == season && e.number == resume?.episode }
                 LaunchedEffect(season, resume) {
-                    val i = episodes.indexOfFirst { e -> resume?.season == season && e.number == resume?.episode }
-                    if (i > 0) listState.scrollToItem(i - 1)
+                    listState.scrollToItem((resumeIdx - 2).coerceAtLeast(0))
                 }
-                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    // Entering the list lands on the episode to resume (else the nearest row).
+                    modifier = if (resumeIdx >= 0) Modifier.focusRestorer(resumeFocus) else Modifier,
+                ) {
                     items(episodes, key = { e -> e.id }) { e ->
+                        val isResume = resume?.season == season && resume?.episode == e.number
                         EpisodeRow(
                             e,
-                            isResume = resume?.season == season && resume?.episode == e.number,
+                            isResume = isResume,
+                            focus = if (isResume) resumeFocus else null,
                             onClick = { onPlay(ResumeTarget(it.id, season, e.number, resumeSec(e))) },
                             // Long-press: toggle "просмотрено" right away (no menu).
                             onLongClick = {
@@ -374,9 +451,13 @@ fun DetailsScreen(
                             },
                         )
                     }
+                    if (related.isNotEmpty()) item("related") { RelatedRow(related, onOpen, Modifier.padding(top = 16.dp)) }
                     if (similar.isNotEmpty()) item("similar") { SimilarRow(similar, onOpen, Modifier.padding(top = 16.dp)) }
                 }
-            } else if (similar.isNotEmpty()) SimilarRow(similar, onOpen)
+            } else {
+                if (related.isNotEmpty()) RelatedRow(related, onOpen)
+                if (similar.isNotEmpty()) SimilarRow(similar, onOpen)
+            }
         }
         message?.let {
             Text(
@@ -391,19 +472,28 @@ fun DetailsScreen(
 
 /** «Похожие»: kino.pub's similar titles as small posters; OK opens that title's card. */
 @Composable
-private fun SimilarRow(items: List<Item>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
+private fun SimilarRow(items: List<Item>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) =
+    PosterRow("Похожие", items.map { s -> s to listOfNotNull(s.year?.toString(), s.imdbRating?.let { r -> "IMDb %.1f".format(r) }).joinToString(" · ") }, onOpen, modifier)
+
+/** «Оригинал и версии»: caption = how it's related («оригинал · 2019», «спин-офф · 2017»). */
+@Composable
+private fun RelatedRow(items: List<Pair<Item, String>>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) =
+    PosterRow("Оригинал и версии", items.map { (s, kind) -> s to listOfNotNull(kind, s.year?.toString()).joinToString(" · ") }, onOpen, modifier)
+
+@Composable
+private fun PosterRow(title: String, items: List<Pair<Item, String>>, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Похожие", style = MaterialTheme.typography.titleMedium, color = K.text)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = K.text)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(K.cardGap),
             // Room for the focus zoom.
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         ) {
-            items(items, key = { s -> s.id }) { s ->
+            items(items, key = { p -> p.first.id }) { (s, caption) ->
                 dev.dt.kinopub.ui.common.PosterCard(
                     title = splitTitle(s.title).first,
                     image = s.posters?.medium,
-                    subtitle = listOfNotNull(s.year?.toString(), s.imdbRating?.let { r -> "IMDb %.1f".format(r) }).joinToString(" · "),
+                    subtitle = caption,
                     onClick = { onOpen(s.id) },
                     width = 110.dp,
                     serial = s.isSerial,
@@ -431,36 +521,57 @@ private fun shortTrailerName(raw: String): String {
 /** kino.pub's marktime stores time without changing status, so "in progress" = time > 0, not finished. */
 private fun resumeSec(v: Video): Int = v.watching?.takeIf { it.status != 1 }?.time ?: 0
 
+/**
+ * One line per episode: ✓ watched / ◐ started, "5. Title", «▶ здесь» on the one to resume,
+ * how much is left (+ a thin bar) or the length. Long-press toggles watched.
+ */
 @Composable
-private fun EpisodeRow(e: Video, isResume: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val status = when {
-        e.watching?.status == 1 -> 1
-        resumeSec(e) > 0 -> 0
-        else -> -1
-    }
-    ListItem(
-        selected = isResume,
+private fun EpisodeRow(e: Video, isResume: Boolean, focus: FocusRequester?, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val watched = e.watching?.status == 1
+    val sec = resumeSec(e)
+    val shape = RoundedCornerShape(6.dp)
+    androidx.tv.material3.Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        headlineContent = {
-            Text("${e.number}. ${e.title?.takeIf { it.isNotBlank() } ?: "Серия ${e.number}"}", maxLines = 1)
-        },
-        supportingContent = {
-            Column {
-                Text(
-                    when (status) {
-                        1 -> "просмотрено"
-                        0 -> "остановились на ${formatMinutes(e.watching?.time ?: 0)} из ${formatMinutes(e.duration)}"
-                        else -> formatMinutes(e.duration)
-                    },
-                )
-                if (status == 0 && e.duration > 0) {
-                    ProgressLine((e.watching?.time ?: 0).toFloat() / e.duration, Modifier.padding(top = 4.dp).fillMaxWidth(0.5f), height = 3.dp)
-                }
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = if (isResume) K.surface else Color.Transparent,
+            contentColor = K.text,
+            focusedContainerColor = K.surfaceHi,
+            focusedContentColor = K.text,
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+        border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+            focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(2.dp, K.accent), shape = shape),
+        ),
+        modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                when { watched -> "✓"; sec > 0 -> "◐"; else -> "" },
+                color = if (watched) K.accent else K.text, style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.width(20.dp),
+            )
+            Text(
+                "${e.number}. ${e.title?.takeIf { t -> t.isNotBlank() } ?: "Серия ${e.number}"}",
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium, color = if (watched) K.muted else K.text,
+                modifier = Modifier.weight(1f),
+            )
+            if (isResume) Text("▶ здесь", style = MaterialTheme.typography.labelMedium, color = K.accent)
+            if (!watched && sec > 0 && e.duration > 0) {
+                ProgressLine(sec.toFloat() / e.duration, Modifier.width(72.dp), height = 3.dp)
             }
-        },
-        trailingContent = { if (status == 1) Text("✓", color = K.accent) },
-    )
+            Text(
+                if (!watched && sec > 0) "осталось ${formatMinutes((e.duration - sec).coerceAtLeast(0))}" else formatMinutes(e.duration),
+                style = MaterialTheme.typography.labelMedium, color = K.muted, maxLines = 1,
+            )
+        }
+    }
 }
 
 private fun isFullyWatched(item: Item): Boolean =

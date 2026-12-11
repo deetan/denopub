@@ -24,8 +24,25 @@ data class TrackChoice(
     val maxHeight: Int? = null,        // quality cap; null = best available
 )
 
+/**
+ * The device-local state [dev.dt.kinopub.data.Repository] reads and writes. [LocalPrefs] keeps it in
+ * DataStore; JVM unit tests use an in-memory fake.
+ */
+interface RepoPrefs {
+    /** "Начал смотреть" stamps: id → epoch ms. */
+    suspend fun startedAt(): Map<Long, Long>
+    /** Last local playback per title: id → epoch ms. */
+    suspend fun playedAt(): Map<Long, Long>
+    suspend fun markStarted(id: Long, on: Boolean)
+    suspend fun markPlayed(id: Long, on: Boolean = true)
+    suspend fun kidsFlags(): Map<Long, Boolean>
+    suspend fun saveKidsFlags(flags: Map<Long, Boolean>)
+    suspend fun seenWishlistIds(): Set<Long>
+    suspend fun markWishlistSeen(ids: Collection<Long>)
+}
+
 /** Device-local state that has no home in the kinopub API. */
-class LocalPrefs(private val context: Context) {
+class LocalPrefs(private val context: Context) : RepoPrefs {
     private val json = Json { ignoreUnknownKeys = true }
     private val kSeenWishlist = stringSetPreferencesKey("wishlist_seen")
     private val kDefaultTracks = stringPreferencesKey("tracks_default")
@@ -50,13 +67,13 @@ class LocalPrefs(private val context: Context) {
     private val kAdult = stringSetPreferencesKey("adult_ids")
 
     /** Persistent kids/adult classification by item id (genres never change). null = unknown. */
-    suspend fun kidsFlags(): Map<Long, Boolean> {
+    override suspend fun kidsFlags(): Map<Long, Boolean> {
         val p = context.localStore.data.first()
         return p[kKids].orEmpty().mapNotNull { it.toLongOrNull() }.associateWith { true } +
             p[kAdult].orEmpty().mapNotNull { it.toLongOrNull() }.associateWith { false }
     }
 
-    suspend fun saveKidsFlags(flags: Map<Long, Boolean>) {
+    override suspend fun saveKidsFlags(flags: Map<Long, Boolean>) {
         context.localStore.edit { p ->
             p[kKids] = p[kKids].orEmpty() + flags.filterValues { it }.keys.map { it.toString() }
             p[kAdult] = p[kAdult].orEmpty() + flags.filterValues { !it }.keys.map { it.toString() }
@@ -66,7 +83,7 @@ class LocalPrefs(private val context: Context) {
     private val kStarted = stringSetPreferencesKey("started_at") // "id:epochMs"
 
     /** Last local activity per title: "Начал смотреть" or starting playback here. Sort key for Continue. */
-    suspend fun startedAt(): Map<Long, Long> =
+    override suspend fun startedAt(): Map<Long, Long> =
         context.localStore.data.first()[kStarted].orEmpty().mapNotNull {
             val (id, ts) = it.split(':').takeIf { p -> p.size == 2 } ?: return@mapNotNull null
             (id.toLongOrNull() ?: return@mapNotNull null) to (ts.toLongOrNull() ?: 0L)
@@ -75,20 +92,20 @@ class LocalPrefs(private val context: Context) {
     private val kPlayed = stringSetPreferencesKey("played_at") // "id:epochMs", last playback here
 
     /** When each title was last played in this app. Cleared only by "Убрать из «Продолжить»". */
-    suspend fun playedAt(): Map<Long, Long> =
+    override suspend fun playedAt(): Map<Long, Long> =
         context.localStore.data.first()[kPlayed].orEmpty().mapNotNull {
             val (id, ts) = it.split(':').takeIf { p -> p.size == 2 } ?: return@mapNotNull null
             (id.toLongOrNull() ?: return@mapNotNull null) to (ts.toLongOrNull() ?: 0L)
         }.toMap()
 
-    suspend fun markPlayed(id: Long, on: Boolean = true) {
+    override suspend fun markPlayed(id: Long, on: Boolean) {
         context.localStore.edit { p ->
             val rest = p[kPlayed].orEmpty().filterNot { it.startsWith("$id:") }.toSet()
             p[kPlayed] = if (on) rest + "$id:${System.currentTimeMillis()}" else rest
         }
     }
 
-    suspend fun markStarted(id: Long, on: Boolean) {
+    override suspend fun markStarted(id: Long, on: Boolean) {
         if (!on) android.util.Log.i("denopub", "startedAt cleared for $id")
         context.localStore.edit { p ->
             val rest = p[kStarted].orEmpty().filterNot { it.startsWith("$id:") }.toSet()
@@ -113,10 +130,10 @@ class LocalPrefs(private val context: Context) {
         context.localStore.edit { it[kRateAsked] = it[kRateAsked].orEmpty() + id.toString() }
     }
 
-    suspend fun seenWishlistIds(): Set<Long> =
+    override suspend fun seenWishlistIds(): Set<Long> =
         context.localStore.data.first()[kSeenWishlist].orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
 
-    suspend fun markWishlistSeen(ids: Collection<Long>) {
+    override suspend fun markWishlistSeen(ids: Collection<Long>) {
         context.localStore.edit { p ->
             p[kSeenWishlist] = p[kSeenWishlist].orEmpty() + ids.map { it.toString() }
         }

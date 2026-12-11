@@ -93,7 +93,7 @@ private class Slide(val painting: Painting, val image: ImageBitmap, val serial: 
 }
 
 /** How long one painting stays (the caption shows during the middle part). */
-private const val SLIDE_MS = 30_000L   // owner 2026-11-21: 30 s (was 40 s; 60 s too slow)
+private const val SLIDE_MS = 50_000L   // owner 2026-11-24: 50 s on Android (Natapub stays 40 s; was 40 s, briefly 30 s; 60 s too slow)
 private const val FADE_MS = 2_500
 
 /**
@@ -403,8 +403,9 @@ private val barValue = TextStyle(color = Color.White, fontSize = 17.sp, shadow =
 private val barSmall = TextStyle(color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, shadow = Shadow(Color.Black, blurRadius = 8f))
 
 /**
- * Clock and weather (owner 2026-11-15): now, in 2/4/6 hours, tomorrow morning/day/evening — icon for
- * cloudiness/rain/snow, temperature, chance of rain (+ amount when ≥ 0.1 mm); humidity next to the wind.
+ * Clock and weather (owner 2026-11-15): now, in 3/6 hours, tomorrow morning/day/evening — icon for
+ * cloudiness/rain/snow, temperature, chance of rain (+ amount when ≥ 1 mm); humidity next to the wind;
+ * then the next [Weather.DAYS] days (max/min, chance of rain), all in one row.
  */
 @Composable
 private fun TopBar(f: dev.dt.kinopub.data.Forecast?, modifier: Modifier) {
@@ -413,16 +414,20 @@ private fun TopBar(f: dev.dt.kinopub.data.Forecast?, modifier: Modifier) {
     val fmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     Row(
         modifier.background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent))
-            .padding(start = 48.dp, end = 20.dp, top = 8.dp),
+            .padding(start = 36.dp, end = 12.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(fmt.format(now), style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 30.sp, fontWeight = FontWeight.Light, shadow = Shadow(Color.Black, blurRadius = 8f)))
+        Column {
+            BasicText(fmt.format(now), style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 28.sp, fontWeight = FontWeight.Light, shadow = Shadow(Color.Black, blurRadius = 8f)))
+            // Away from home (IP > 30 km): the city under the clock — the row's end is taken by the days.
+            f?.place?.let { BasicText(it, style = barLabel, softWrap = false, maxLines = 1) }
+        }
         if (f == null) return@Row
-        Spacer(Modifier.width(18.dp))
+        Spacer(Modifier.width(14.dp))
         WeatherCell(f.now, big = true)
         // Wind and air quality, now only (owner 2026-11-15).
         if (f.windMs != null || f.aqi != null) {
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column {
                 f.windMs?.let { w ->
                     // "8–15 м/с": wind, then gusts if notably stronger.
@@ -430,35 +435,95 @@ private fun TopBar(f: dev.dt.kinopub.data.Forecast?, modifier: Modifier) {
                     BasicText("💨 ${w.roundToInt()}$gust м/с${f.windFrom?.let { " " + Weather.windArrow(it) } ?: ""}${f.humidity?.let { "  💧$it%" } ?: ""}", style = barSmall, softWrap = false)
                 }
                 f.aqi?.let { q ->
-                    val (word, color) = Weather.aqiLevel(q)
+                    // The dot's colour is the level; the word ("хорошо") was dropped to fit the days.
+                    val color = Weather.aqiLevel(q).second
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(7.dp).background(Color(color), androidx.compose.foundation.shape.CircleShape))
                         Spacer(Modifier.width(4.dp))
-                        BasicText("AQI $q · $word${f.pm25?.let { " · PM2.5 ${it.roundToInt()}" } ?: ""}", style = barSmall, softWrap = false)
+                        BasicText("AQI $q${f.pm25?.let { " · PM2.5 ${it.roundToInt()}" } ?: ""}", style = barSmall, softWrap = false)
                     }
                 }
             }
         }
-        f.hours.forEach { Spacer(Modifier.width(12.dp)); WeatherCell(it) }
+        // One row (owner 2026-11-22: "в одну строку, поплотнее"): +3/+6 h | tomorrow | the next days.
+        // Gaps are 6 dp; the days go into a FitRow, which gets what's left of the row and drops the last
+        // day rather than letting it run off the screen.
+        f.hours.forEach { Spacer(Modifier.width(6.dp)); WeatherCell(it) }
         if (f.tomorrow.isNotEmpty()) {
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.3f)))
-            Spacer(Modifier.width(12.dp))
+            Divider()
             f.tomorrow.forEachIndexed { i, slot ->
-                if (i > 0) Spacer(Modifier.width(12.dp))
-                WeatherCell(if (i == 0) slot.copy(label = "завтра ${slot.label}") else slot)
+                if (i > 0) Spacer(Modifier.width(6.dp))
+                // «пн утро», like the day labels after it («завтра утро» was wider).
+                WeatherCell(if (i == 0) slot.copy(label = "${tomorrowDay()} ${slot.label}") else slot)
             }
         }
-        f.place?.let { Spacer(Modifier.width(18.dp)); BasicText(it, style = barLabel) }
+        if (f.days.isNotEmpty()) {
+            Divider()
+            FitRow(gap = 6.dp) { f.days.forEach { DayCell(it) } }
+        }
+    }
+}
+
+/** Children left to right, [gap] apart; the ones that would cross the right edge are not shown. */
+@Composable
+private fun FitRow(gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content) { ms, c ->
+        val g = gap.roundToPx()
+        val ps = ms.map { it.measure(androidx.compose.ui.unit.Constraints()) }
+        val shown = ps.take(fitCount(ps.map { it.width }, g, c.maxWidth))
+        val w = (shown.sumOf { it.width } + g * (shown.size - 1).coerceAtLeast(0)).coerceAtMost(c.maxWidth)
+        val h = shown.maxOfOrNull { it.height } ?: 0
+        layout(w, h) {
+            var px = 0
+            shown.forEach { it.placeRelative(px, (h - it.height) / 2); px += it.width + g }
+        }
+    }
+}
+
+/**
+ * How many children of [widths], laid out left to right [gap] apart, fit in [maxWidth] whole (R8:
+ * the weather band is one row and nothing runs off the edge). Stops at the first that doesn't fit.
+ */
+internal fun fitCount(widths: List<Int>, gap: Int, maxWidth: Int): Int {
+    var x = 0
+    return widths.takeWhile { w -> val end = x + w; (end <= maxWidth).also { if (it) x = end + gap } }.size
+}
+
+/** Tomorrow's short weekday, «пн». */
+private fun tomorrowDay(): String = java.time.LocalDate.now().plusDays(1).dayOfWeek
+    .getDisplayName(java.time.format.TextStyle.SHORT, Locale("ru")).lowercase().take(2)
+
+@Composable
+private fun Divider() {
+    Spacer(Modifier.width(7.dp))
+    Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.3f)))
+    Spacer(Modifier.width(7.dp))
+}
+
+/** A later day, built like [WeatherCell]: «вт ☔40%» over «⛅ 12/3°». No mm and no plus sign (owner 2026-11-22) — it has to stay narrow; a minus stays. */
+@Composable
+private fun DayCell(d: dev.dt.kinopub.data.DaySlot) {
+    fun t(v: Int) = "$v"
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(d.label, style = barLabel, softWrap = false)
+            d.precipProb?.let { Spacer(Modifier.width(4.dp)); BasicText("☔$it%", style = barSmall, softWrap = false, maxLines = 1) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(Weather.icon(d), style = barValue.copy(fontSize = 14.sp))
+            Spacer(Modifier.width(3.dp))
+            BasicText("${t(d.max)}/${t(d.min)}°", style = barValue.copy(fontSize = 14.sp), softWrap = false)
+        }
     }
 }
 
 @Composable
 private fun WeatherCell(s: WeatherSlot, big: Boolean = false, showLabelAbove: Boolean = true) {
     // Chance of rain always (owner 2026-11-21). It sits on the label line, which is narrower than the
-    // icon + temperature row, and the amount (≥ 0.1 mm) stays on that row: the band is one 1080p row wide.
+    // icon + temperature row, and the amount (≥ 1 mm) stays on that row: the band is one 1080p row wide.
     val prob = s.precipProb?.let { "☔$it%" }
-    val mm = s.precipMm.takeIf { it >= 0.1 }?.let { "%.1fмм".format(it).replace('.', ',') }
+    // Whole mm from 1 mm (was 0.1 mm with a decimal; owner 2026-11-22 wanted the row denser).
+    val mm = s.precipMm.takeIf { it >= 1 }?.let { "${it.roundToInt()}мм" }
     Column {
         if (showLabelAbove) Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(s.label, style = barLabel, softWrap = false)
@@ -466,9 +531,9 @@ private fun WeatherCell(s: WeatherSlot, big: Boolean = false, showLabelAbove: Bo
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!showLabelAbove) { BasicText(s.label, style = barSmall, softWrap = false); Spacer(Modifier.width(3.dp)) }
-            BasicText(Weather.icon(s), style = barValue.copy(fontSize = if (big) 19.sp else 15.sp))
+            BasicText(Weather.icon(s), style = barValue.copy(fontSize = if (big) 19.sp else 14.sp))
             Spacer(Modifier.width(3.dp))
-            BasicText("${if (s.temp > 0) "+" else ""}${s.temp}°", style = barValue.copy(fontSize = if (big) 19.sp else 15.sp))
+            BasicText("${if (s.temp > 0) "+" else ""}${s.temp}°", style = barValue.copy(fontSize = if (big) 19.sp else 14.sp))
             if (mm != null) { Spacer(Modifier.width(3.dp)); BasicText(mm, style = barSmall, softWrap = false, maxLines = 1) }
             if (!showLabelAbove && prob != null) { Spacer(Modifier.width(3.dp)); BasicText(prob, style = barSmall, softWrap = false, maxLines = 1) }
         }

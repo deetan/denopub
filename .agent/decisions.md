@@ -1,0 +1,219 @@
+# Decisions — denopub (kinopub-android-tv)
+
+Append-only, newest last. Each entry: the owner's words (verbatim, any language), the decision, why.
+Read "Hard rules" and "Decided against" before proposing anything. Format: see the kit:decide skill.
+Harvested 2026-12-06 from `HANDOFF.md`, the old `CLAUDE.md` (now `docs/`), `git log` and the owner's
+messages in past session transcripts (cited as "session transcript, <date>"). Newer entries win over
+older ones; superseded ones say so.
+
+## Hard rules — regressions the owner already reported; never let them come back
+
+Each of these was fixed once and then broke again or was reported twice. Before changing Home,
+Continue, the wishlist or the Natapub home bar, re-read this list and run the checks in `CLAUDE.md`
+→ "Regression guards".
+
+- **R1 — Continue: the last watched title is first in its row** (Peppa Pig in «Детям»).
+  Owner, 2026-10-17: "А почему она так сортирована? Давай последняя просмотренная будет в самом
+  начале." — then, after a first fix: "свинка пеппа опять не первая". Rule: sort key
+  `lastActivityMs` = max(history `last_seen`, local `startedAt`, local `playedAt`, newest episode
+  `updated` from `/v1/watching`), newest first; starting playback stamps `playedAt` (kino.pub history
+  is unreliable — it never listed Peppa). Fixes: 7672aee, 19445cb, 078c5ab, 2f6a7c8 (sources:
+  session transcript 2026-10-17; HANDOFF "owner confirmed with Peppa Pig").
+- **R2 — Continue: no candidate is dropped by a cap** (Peppa vanished from the row). Every candidate
+  (local stamps, 2 history pages, subscribed serials, unfinished movies, recent half-watched
+  unsubscribed serials) is checked with `/v1/watching`; locally started/played titles enter the
+  candidate list first. Fix: 52a6626 ("a cap was dropping subscribed serials such as Peppa").
+- **R3 — «Начал смотреть» always puts the title on Home Continue, even with zero progress**
+  (two Spider-Man films). Owner, 2026-10-18: "Еще я добавил два фильма спайдермен в начал смотреть,
+  и они не показываются мне на главной странице." Rule: `explicit = true` for titles in
+  `startedAt`/`playedAt` → `resumeEntry` makes a card from the first unwatched part/episode; for
+  movies the local stamp is what counts (kino.pub ignores a 1-second `marktime`). Fix: 59b82d2.
+  Also owner, 2026-10-17: a title started last should appear "в самом начале, потому что я нажал
+  самым последним". (Not to be confused with the 3D filter in search — a separate rule, see Log.)
+- **R4 — A title removed from the wishlist stays removed** ("Brawn: The Impossible Formula 1 Story").
+  Owner, 2026-10-18: "я вчера убирал из листа формула 1, она сейчас опять появилась." Rule:
+  `Repository.setWishlisted(off)` repeats `bookmarks/remove-item` until `bookmarks/get-item-folders`
+  no longer lists the Wishlist folder (kino.pub can store duplicates); every response is logged.
+  Fix: 59b82d2. Status per HANDOFF: **not yet confirmed by the owner** on the TV.
+- **R5 — Half-watched serials don't silently fall off Continue** (Foundation). Owner, 2026-10-24:
+  "А я вроде бы основание смотрел, а в истории его нету)". Rule: unsubscribed serials with a
+  half-watched episode touched in the last 120 days are candidates. Fix: 2f6a7c8.
+- **R6 — Home never replaces good rows with a failed load** (refined 2026-12-06: *failed*, not *empty* —
+  see Log) (a launch while the Chromecast
+  slept left only the Sport row). Rule: `Repository.home()` keeps a part's previous content when it
+  fails or comes back empty; Home reloads on every return to the foreground. Fix: e0867e3.
+  (2026-12-06: "or comes back empty" dropped for Continue and the wishlist — a clean empty load is
+  shown empty, a failed one keeps the row; see Log "Regression gaps fixed".)
+- **R7 — Natapub home bar: the Paintings tile is first.** Owner, 2026-11-21: "Круто, но поставь в
+  начало ))" — then "Пока последняя (((((". Rule: the section and every tile carry `position` 1..n
+  (`positioned()` in `tizen/natapub/src/preview.ts`); reordering the sent list does nothing on
+  Samsung. Fix: b8a4f27.
+- **R8 — Screensaver weather band: one row, nothing runs off the edge.** Owner, 2026-11-22: "Нее в две
+  строки неоч, сделай поплотнее, но в одну"; "Двухзначные числа температуры влезут?". Rule: days in
+  `FitRow` (shows only the days that fit); test with forced two-digit values. It overflowed twice
+  before (old CLAUDE.md). Fixes: 9f5b7a3, 8d5baec.
+- **R9 — Testing on the owner's real account leaves no trace.** Owner, 2026-10-18 (session
+  transcript): "можешь начинать просмотр чтобы проверять, всё хорошо. только отмотай после окончания
+  тестирования туда же, куда и было до тестирования. запомни это правило". Rule: note the position
+  before a test playback and seek back to it afterwards; never send OK/long-press through adb without
+  a screenshot first (a blind sequence once marked a whole season watched — HANDOFF).
+
+**Known gaps, 2026-12-06 (found during the rollout; code unchanged, owner to decide):** — all three
+closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
+- R2: `continueWatching(limit = 80)` still does `candidates.values.take(limit)`; since 2f6a7c8 added
+  unsubscribed serials, the candidate count can exceed 80 and the tail is cut silently.
+- R3: `startedAt` stamps older than 30 days are ignored, so a film started with «Начал смотреть» and
+  never played (zero progress, no `playedAt`) drops off Continue after 30 days.
+- R4 vs R6: `home()` treats an empty part as a failure and keeps the old one, so removing the last
+  wishlist (or Continue) item brings the old row back until something else is in it.
+
+## Decided against — do not re-raise
+- 2026-12-06 — Any change that breaks hard rules R1–R9 above (Continue order/cap, «Начал смотреть», wishlist removal, Natapub tile order, weather row) — why: each came back once already — revisit when: never without the owner.
+- 2026-10-17 — Auto-open denopub on TV power-on (`WakeService`) — why: owner "не, давай не будем включать при запуске" — revisit when: owner asks.
+- 2026-10-17 — Launcher replacement / deeper launcher integration — why: owner chose "stay an app" (HANDOFF) — revisit when: owner asks.
+- 2026-10-17 — Google TV Watch Next row, Engage SDK, home widgets — why: closed to sideloaded apps (verified) — revisit when: Google opens them.
+- 2026-10-18 — Preview frame while scrubbing — why: owner's call — revisit when: owner asks.
+- 2026-10-19 — 3D releases in search — why: owner: no 3D on the TV — revisit when: owner asks.
+- 2026-11-07 — Series in recommendation rows — why: owner "убери из рекомендаций сериалы" (a series may be the reason) — revisit when: owner asks.
+- 2026-11-07 — IMDb cookies on the TV — why: the movies service holds the session; TV has a device key only — revisit when: never.
+- 2026-11-22 — Second line of days on the weather band — why: owner "в две строки неоч" — revisit when: owner asks.
+
+## Log
+
+### 2026-10-16 — Stack, identity, build
+- Source: HANDOFF decision log.
+- Decision: Kotlin + Compose for TV + Media3; device-code auth with the Kodi public client creds;
+  wishlist = kino.pub bookmark folder `Wishlist`; app renamed **denopub**, applicationId stays
+  `dev.dt.kinopub` (changing it = second app, lost login); the R8 release build is what runs on the TV.
+- Why: one user, remote only, "resume what I'm watching in one click".
+
+### 2026-10-17 — Kids row definition
+- Source: old CLAUDE.md.
+- Decision: kids = any genre starting with "мульт" or "детск"; "Семейный" and "Аниме" deliberately
+  excluded. Continue = three rows Сериалы / Фильмы / Детям.
+
+### 2026-10-17 — Screensaver declined (SUPERSEDED 2026-11-15)
+- Owner: "не, скринсейвер не надо, пушь всё и закрывайся )"
+- Superseded by the 2026-11-15 paintings screensaver below; HANDOFF's "A screensaver: offered and
+  declined" is stale.
+
+### 2026-10-18 — Every write goes to kino.pub; ask before side effects
+- Source: HANDOFF "Owner's preferences".
+- Decision: kino.pub is the source of truth for progress, watched and wishlist; ask before any action
+  that changes the owner's kino.pub state outside what was asked; deploy each fix to the TV and check
+  with a screenshot before calling it done. Functional over pretty: focus always lands somewhere
+  sensible, one press per action.
+
+### 2026-10-24 — IMDb ratings via the owner's movies service
+- Source: HANDOFF decision log.
+- Decision: rating prompt at the end of a movie (once per title, not if already rated) and from the
+  title card; writes through the movies service, TV holds only a paired device key.
+
+### 2026-11-07 — Quick jump shows the distance
+- Owner: "сделай чтобы при нажатии вперед назад показывало на сколько секунд двигалось, И пусть один
+  назад иди вперед начинается с 2 секунд"
+- Decision: quick jump shows the signed burst distance; first steps 2 s (a6c9b46). Replaces the
+  2026-10-24 "no label" version.
+
+### 2026-11-07 — Recommendations: films only, subtle series mark, dismiss signal
+- Owner: "и давай ещё помечай как-нибудь незаметно фильм или сериал, и убери из рекомендаций сериалы
+  пожалуйста. фильмы по сериалам рекомендовать можно )"; "Давай ещё кнопку «убрать из списка» чтобы
+  эти сигналы тоже в рекомендации были учтены)"; "сделай чтобы рекомендаций было побольше, и сделай
+  чтобы у каждого блока была кнопка рефреш"
+- Decision: films only in every row; quiet «сериал» tag on series posters; «Убрать из рекомендаций»
+  sent to the movies service; every row ends with «↻ Другие»; 20 per row.
+
+### 2026-11-07 — Similar titles on the title card
+- Owner: "и давай на странице фильма или сериала пусть показываются похожие"
+- Decision: «Похожие» = IMDb "More like this" mapped to kino.pub; kino.pub `items/similar` fallback.
+
+### 2026-11-08 — Marking watched always offers an IMDb rating
+- Source: old CLAUDE.md (owner, 2026-11-07/08). Decision: shows the current ★ if rated; Back keeps it.
+
+### 2026-11-14 — Leaving an episode in its credits marks it watched
+- Source: old CLAUDE.md ("switched from the credits, Continue went back"). Fix: ddc63f9.
+
+### 2026-11-15 — Paintings screensaver (supersedes 2026-10-17)
+- Source: old CLAUDE.md, owner: "so the child gets used to the classics"; transcript 2026-11-15:
+  "сделай чтобы по возможности картина не закрывалась текстом, можно текст поменьше сделать".
+- Decision: DreamService + Home «Картины»; text never covers the painting if it can help it; images
+  never stored in the repo; copyrighted 20th-century works by direct URL accepted.
+
+### 2026-11-15 — Air quality: trimmed mean of nearby sensors
+- Owner: "давай триммед, по методу фигурного катания"
+- Decision: Sensor.Community within 3 km, drop min and max, average the rest; US AQI as IQAir shows it.
+
+### 2026-11-15 — Screensaver timing on the owner's TV
+- Source: old CLAUDE.md. Decision: screensaver after 5 min, sleep after 65 min (owner's choice).
+
+### 2026-11-21 — Natapub: English UI, own app
+- Owner: "сделай интерфейс на английском"; "и приложение пусть называется Natapub )) и в гит клади
+  всё рядом, включая инструкции для настройки"
+- Decision: Tizen port in `tizen/`, English UI and English screensaver.
+
+### 2026-11-22 — Everything goes into main
+- Owner: "Давай все в мейн вмержи, да, и пусть будет правило всё мержить в мейн"
+- Decision: finished work (session branches, contributor PRs) is merged into `main` without asking and
+  pushed; no finished work left on side branches. Publishing a release stays ask-first.
+
+### 2026-11-22 — Weather band: 3–4 more days, one row, no plus sign
+- Owner: "А давай на скринсейвере погоду показывать после завтра вечера еще 3-4 дня прогноз?";
+  "сделай поплотнее, но в одну"; "Давай, убери плюс и проверь"
+- Decision: see hard rule R8.
+
+### 2026-11-24 — 50 s per painting on Android
+- Source: commit 26d9bec / old CLAUDE.md. Natapub stays 40 s.
+
+### 2026-12-02 — «Оригинал и версии» row on the title card
+- Source: commit acd4cce / old CLAUDE.md (owner examples: US Ghosts → BBC original, Big Bang → Young
+  Sheldon). Not yet in a release (0.3.10 was cut before it).
+
+### 2026-12-06 — Regression guards made explicit
+- Source: agent-kit rollout. Owner reported fixed regressions coming back (Peppa order, F1 wishlist
+  item, Spider-Man missing from Home). Decision: hard rules R1–R9 above + a "Regression guards" list
+  in `CLAUDE.md`; diagnostic `continue:` / `bookmarks/remove-item` / `wishlist:` log lines stay
+  (they are the only check until tests exist).
+
+### 2026-12-06 — Regression gaps fixed, unit tests added
+- Owner (via the orchestrating session): fix the recurring regressions and add tests that lock them in.
+- Decision: R2 — no cap at all on Continue candidates (`take(80)` removed). R3 — the «Начал смотреть»
+  stamp never expires (the 30-day filter was a sort heuristic from 7672aee; an old stamp just sorts
+  low; «Убрать из «Продолжить»» still clears it). R4 vs R6 — Home keys on *failed*, not *empty*:
+  a row that fails keeps its old content, a row that loads empty is shown empty; Continue throws
+  when it is empty because its `/watching` checks failed (that is the sleeping-Chromecast case);
+  fresh/hot rows still treat empty as failed. Wishlist shows a duplicated bookmark once.
+- Tests: JVM unit tests in `app/src/test`, one per testable rule, named `R<n>_…`; R7 (TypeScript)
+  and R9 (a working rule) have none.
+- Why: each gap let a reported regression (Peppa, Spider-Man, Formula 1) come back.
+
+### 2026-12-06 — fix-regressions plan parked on the TV step
+- Source: agent run of `.agent/plans/2026-12-06-fix-regressions.md`.
+- Decision: code, tests (24, `./gradlew test`) and docs are in `main`; the plan is `parked`, not
+  shipped, because CLAUDE.md's Done includes the TV and adb could not reach it (device `offline`, no
+  mDNS service). Resume: `scripts/tv.sh deploy` after the `dumpsys audio` check, then logcat
+  `continue:` / `wishlist:` lines; check that focus lands sensibly when the last wishlist card is
+  removed (the row now disappears). Then set the plan to `shipped`.
+
+### 2026-12-08 — Serial controls in the player, denser serial title card
+- Owner: "При нажатии вниз нужно показывать элемент управления. Типа следующая серия, предыдущая
+  серия, и, может быть, play и пауза"; "в списке серий … показывать текущую серию … и все предыдущие
+  серии, все следующие серии сериала, чтобы можно было откролить"; on the title card "практически
+  вообще невозможно увидеть список всех серий … сделать плотнее как-нибудь, убери там трейлеры";
+  "чтобы можно было помечать их просмотренными … видеть, какие серии просмотрены, какие нет, и где
+  остановились".
+- Decision (agent, flagged to the owner): serials — ↓ opens the ⏮ ⏯ ⏭ row focused; the seek-bar
+  scrub moved one ↑ above it (OSD); ↓ again → every episode in one row, current focused, then the
+  track rows. Movies keep ↓ = seek bar. Title card: trailers dropped **for serials only** (movies keep
+  them); poster/plot fold while focus is in seasons/episodes; one-line episode rows; long-press OK
+  still toggles watched (now with a hint line). Plan: `.agent/plans/2026-12-08-series-controls.md`.
+
+### 2026-12-08 — Every denopub feature also lands in Natapub
+- Owner: "давай всё что делаем по фичам в денопабе пусть и в натапаб проливается"
+- Decision: a user-facing feature or UX change in the Android app is ported to Natapub
+  (`tizen/natapub/`, English UI) in the same task, before it counts as done; if something can't
+  exist on Tizen, say so in the report. First case: the serial controls / title card (below).
+
+## 2026-12-11 — «Новинки для вас» show IMDb rating; ship via self-update, no adb deploy
+- Owner: "Сделай, пожалуйста, чтобы новинки для меня показывали рейтинг IMDb на главной странице."
+  Then, when the TV wasn't reachable over adb: "Нет, не надо, выложи на GitHub … она сама обновится."
+- Done: cards read year · IMDb · reason; released as v0.3.13; the TV picks it up via self-update.

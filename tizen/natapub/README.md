@@ -15,7 +15,7 @@ go through it.
 `runs on: Samsung UE43RU7402UXXH (2019, Tizen 5.0, Chromium 63, armv7), side-loaded`
 
 TV setup (developer mode, Tizen CLI, the no-Samsung-account certificate) is in
-[`../README.md`](../README.md). Behaviour spec = the "Mental model" in the root `CLAUDE.md`.
+[`../README.md`](../README.md). Behaviour spec = the root `docs/architecture.md` (formerly "Mental model" in `CLAUDE.md`).
 
 ## Architecture
 
@@ -138,17 +138,23 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   (long-press = toggle watched) — episodes are a **row of 16:9 stills** (180 dp, ~4½ on screen,
   scrolling one card at a time as ← → reach the edge; ✓ watched, progress line, «NEXT» on the
   resume episode, which gets focus on ↓; a new season starts the row over). Android keeps a
-  vertical text list (Nata 2026-12-01: only a couple of rows fit under the header); Similar from kino.pub `items/similar`; self-retry when kino.pub
-  is down.
+  vertical text list (Nata 2026-12-01: only a couple of rows fit under the header). Season chips
+  "Season N · 5/10" (✓ when done), ← → across them switch the row (Den 2026-12-08); while focus is
+  in seasons / episodes / Similar the poster and plot fold into one title line. Similar from
+  kino.pub `items/similar`; self-retry when kino.pub is down.
 - Player: file = highest `h` ≤ remembered max (HEVC preferred at equal height); quick jump with the
   growing step table and the signed distance; OK pause sign fading to a corner badge; ↓ OSD with
   scrub (step grows with hold, commits 0.9 s after release or on OK) and stats; ↓ tracks panel
-  (previous/next episode stills, long-press → all episodes; voiceover, subtitles, quality);
+  (voiceover, subtitles, quality). **Serials** (2026-12-08): ↓ → seek bar + "‹ Previous · ❚❚ Pause ·
+  Next ›" (`ControlsRow`, focus on Next, stays up after prev/next, hides 4 s after the last key while
+  playing; ↑ → the scrub OSD); ↓ again → the panel with every episode as 176 dp tiles (current one
+  "Now" and focused, ✓ on watched, opened with the previous one at the left edge) above the track
+  rows; ↑ from the episodes → the button row. Media ⏮ / ⏭ = previous / next episode;
   ↑ fine mode (0.5 → 1 → 2 → 5 s steps, sticky, ↓/Back resume). TrackChoice per title (and as the
   default), re-applied on every episode. `marktime` every 30 s, on pause and on exit, serialized;
   watched at the end or when switching episodes in the last 5 % / last minute; auto-advance across
   seasons. TV screensaver off while the player is open.
-- **Paintings screensaver** (Android `ArtShow` / `Art.kt` / `Weather.kt`, see the root `CLAUDE.md`).
+- **Paintings screensaver** (Android `ArtShow` / `Art.kt` / `Weather.kt`, see the root `docs/screensaver.md`).
   A Tizen web app can't be the system screensaver, so it runs **inside Natapub**: after 3 minutes
   without a key press on any screen except the player and the login screen (`App.tsx`, `IDLE_MS`)
   an overlay covers the app; the screens stay mounted under it, so any key returns exactly where
@@ -156,7 +162,7 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   other key wakes; the waking key is swallowed until its keyup (`keys.ts` `setOverlay`), also
   when the Search field had DOM focus. The TV's own screensaver is off while the paintings (or the
   player) are up and back on otherwise. App hidden / TV off → overlay closes, idle clock restarts.
-  Timing: **30 s per painting** (`SLIDE_MS`, owner 2026-11-21; Android stays at 40 s), caption at 2 s,
+  Timing: **40 s per painting** (`SLIDE_MS`, owner 2026-11-22; Android has 50 s since 2026-11-24; briefly 30 s), caption at 2 s,
   story at 4 s, clean for the last 4 s,
   2.5 s cross-fade, 4 dp progress bar, next image downloaded while the current one shows. Layout:
   caption heights measured in the DOM (against a 100 dp reference, so `zoom` cancels out), rooms

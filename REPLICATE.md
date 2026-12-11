@@ -55,7 +55,7 @@ Work in a **new repo** (`~/Projects/<name>`), not in this one: copy the tree wit
 | Gradle root name | `settings.gradle.kts` `rootProject.name` | `<name>-tv` |
 | `PKG=` | `scripts/tv.sh` | the new applicationId |
 | Brand art | `app/src/main/res/{mipmap-*,drawable*}` — launcher icons, TV banner (640×360 xhdpi, 960×540 xxhdpi), `splash_screen.jpg` 1920×1080, `splash_mark.xml` | For **lenapub** ready-made files are in `docs/lenapub-kit/assets/res/` — copy over. For another name: adapt `docs/lenapub-kit/assets/brand/render_brand.py` (Pillow; draws lenapub's "l" capsule mark — change the geometry and wordmark) or design new ones; prompts in `docs/brand-prompts.md`. |
-| Docs | `README.md`, `CLAUDE.md`, `HANDOFF.md` | rewrite for the new owner/device; keep the Gotchas sections — they apply verbatim |
+| Docs | `README.md`, `CLAUDE.md`, `HANDOFF.md`, `docs/` | rewrite for the new owner/device; keep `docs/gotchas.md` — it applies verbatim |
 
 `grep -rn "denopub\|dev.dt.kinopub\|kinopub-android-tv" --exclude-dir=build .` should end up
 showing only intentional references (credits, the kinopub API name).
@@ -69,7 +69,7 @@ showing only intentional references (credits, the kinopub API name).
 | kino.pub client creds | `KinopubApi.kt` `client_id = "xbmc"` | Keep — the Kodi plugin's public creds. The new person logs in with **their own** kino.pub account (device code on kino.pub/device). |
 | Wishlist folder name | `Repository.WISHLIST_TITLE = "Wishlist"` (also matches «Хочу посмотреть») | Keep; auto-created on first add. |
 | Sport row | `data/Sport.kt` (`lineup`), `ui/home/LivePreview.kt` | Keep if they watch sport; else hide the row in `HomeScreen`. Channels come from *their* kino.pub `/v1/tv`, so the lineup may need trimming. |
-| WakeService / WatchNext | `system/` | Keep inert (both are dead ends on Google TV, see CLAUDE.md). |
+| WakeService / WatchNext | `system/` | Keep inert (both are dead ends on Google TV, see docs/gotchas.md). |
 
 ## 5. Adapt to the device
 

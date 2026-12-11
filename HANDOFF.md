@@ -1,7 +1,9 @@
 # HANDOFF — denopub (as of 2026-10-18)
 
-For the next agent picking this up. Read this, then `CLAUDE.md` (how the code works and the
-gotchas), then `README.md`. Everything below is the state at commit time; trust the code if it
+> Superseded for decisions and task state by `.agent/` (decisions.md with hard rules R1–R9; plans). Kept for hardware facts, owner preferences and history; module detail moved from `CLAUDE.md` to `docs/` on 2026-12-06.
+
+For the next agent picking this up. Read this, then `CLAUDE.md` (index; how the code works is in `docs/architecture.md`, the
+gotchas in `docs/gotchas.md`), then `README.md`. Everything below is the state at commit time; trust the code if it
 disagrees.
 
 ## What this is, in one paragraph
@@ -71,14 +73,14 @@ Verified on the real Chromecast by the owner:
    + still frames. Verified on the TV 2026-10-18: 13 channels, guide parse 13 s on the Chromecast,
    frames decode, live playback works. Check `adb logcat -s denopub | grep -E "sport|epg|snap|decode"`
    (EPG parse time on the Chromecast and whether MediaCodec gives a YUV image are the unknowns).
-1b. Eurosport guide fixed 2026-10-19 (Polish times + Russian titles, see CLAUDE.md gotchas);
+1b. Eurosport guide fixed 2026-10-19 (Polish times + Russian titles, see docs/gotchas.md);
    Eurosport 2 frames fixed (interlaced → own TS demux). All 13 cards verified on the TV.
    Live muted preview in the focused card: verified on the TV 2026-10-19 (Eurosport 1 and the
    interlaced Eurosport 2 both play; focus change switches the channel, the old card returns to
    its still frame; no audio stream).
 1c. **Self-update (2026-11-07, new)**: ↑ button on Home when GitHub Releases on `deetan/denopub` has a
    higher `versionCode`; `scripts/release.sh` publishes. Tested on the emulator with debug builds and a
-   local feed (see CLAUDE.md gotchas). **On the TV since 2026-11-07 12:31** (0.2.0, code 2, via
+   local feed (see docs/gotchas.md). **On the TV since 2026-11-07 12:31** (0.2.0, code 2, via
    `scripts/tv.sh deploy`; log `update: have 2, latest none` — GitHub reached, no release yet). From
    now on `scripts/release.sh` (ask the owner first) is enough; releases arrive by themselves. First self-update asks once for «неизвестные
    приложения»; no confirm dialog (verified on the emulator: v5→v6 installed in ~3 s). Not yet on the
@@ -94,7 +96,7 @@ Verified on the real Chromecast by the owner:
    - `continue: candidates`, `continue: dropped`, `continue: order` (with all sort keys) in `Repository.continueWatching`.
    - The HLS `#EXT-X-MEDIA` dump and audio-track list in `PlayerController`.
    - Remove or trim it once things are stable. It's useful while the owner is still reporting ordering issues.
-4. **The Roadmap in `CLAUDE.md`:**
+4. **The Roadmap in `docs/development.md`:**
    - Telegram bot: send a screenshot from the phone to add a title to the wishlist. A proposal card was offered earlier; it was never started.
    - A "next episode in 10 s" card, skip intro, voice search.
    - Recommendations.
@@ -102,7 +104,7 @@ Verified on the real Chromecast by the owner:
    - Google TV's own "Continue watching" row (Watch Next and the Engage SDK both filter out
      sideloaded apps).
    - Home-screen widgets: Google TV has none.
-   - A screensaver: offered and declined.
+   - A screensaver: offered and declined (2026-10-17) — superseded: the paintings screensaver shipped 2026-11-15.
    - Opening denopub automatically when the TV turns on (`WakeService`): the owner chose not to.
      The code exists but stays inert unless it's enabled in Accessibility settings.
 

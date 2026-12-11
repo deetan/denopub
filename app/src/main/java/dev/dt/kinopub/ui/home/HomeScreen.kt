@@ -403,7 +403,7 @@ fun HomeScreen(
                             PosterCard(
                                 title = splitTitle(r.item.title).first,
                                 image = r.item.posters?.medium,
-                                subtitle = r.reason,
+                                subtitle = if (row.key == "fresh") freshSubtitle(r) else r.reason,
                                 // Stays in place after «Убрать» (a vanishing focused card strands the
                                 // remote); gone on the next shuffle / Home visit.
                                 badge = if (r.item.id in recs.dismissed) "УБРАНО" else null,
@@ -602,3 +602,14 @@ private fun ContinueHero(e: ContinueEntry) {
 
 private fun hhmm(ms: Long): String =
     java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+
+/**
+ * «Новинки для вас» card line: year · IMDb rating · why. The reason is stored as "year · why"
+ * (persisted rows), so the rating is spliced in at display time — cached rows show it at once.
+ */
+internal fun freshSubtitle(r: dev.dt.kinopub.data.RecItem): String? {
+    val rating = r.item.imdbRating?.takeIf { it > 0 }?.let { "IMDb %.1f".format(it) } ?: return r.reason
+    val year = r.item.year?.toString()
+    val why = r.reason?.split(" · ")?.filterNot { it == year }?.joinToString(" · ")?.takeIf { it.isNotBlank() }
+    return listOfNotNull(year, rating, why).joinToString(" · ")
+}

@@ -358,6 +358,12 @@ export class PlayerController {
     if (n) this.playEpisode(n[0], n[1]);
   }
 
+  /** Media ⏮ / the «‹ Previous» button: the episode before this one, across seasons. */
+  playPrev(): void {
+    const p = this.ui.prev;
+    if (p) this.playEpisode(p.season, p.episode);
+  }
+
   /** Played to the end: watched, then the next one (from its own saved spot), across seasons. */
   private onEnded(): void {
     const it = this.item;

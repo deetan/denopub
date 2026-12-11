@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -85,7 +86,7 @@ import dev.dt.kinopub.ui.common.splitTitle
 import dev.dt.kinopub.ui.theme.K
 import kotlinx.coroutines.delay
 
-private enum class Overlay { NONE, FINE, OSD, TRACKS }
+private enum class Overlay { NONE, FINE, OSD, CONTROLS, TRACKS }
 
 /** Fine stepping by how long the key has been held: 0.5 s → 1 s → 2 s → 5 s per step. */
 private fun fineStepMs(heldMs: Long) = when {
@@ -101,8 +102,13 @@ private fun fineStepMs(heldMs: Long) = when {
  *                      stays until ↓ / Back (resume if it was playing) or OK (play/pause); the bar hides
  *                      after 3 s idle and returns on the next ← →
  *   Rule everywhere: ↓ reveals the next level, ↑ hides the current one
- *   ↓ once           → OSD: seek bar with position marker; ← → scrub with a preview frame, commits
- *                      ~1 s after release or on OK
+ *   Serials (more than one episode / part):
+ *   ↓ once           → CONTROLS: seek bar + focused «‹ Предыдущая · ❚❚ · Следующая ›» row (focus on
+ *                      next); ↑ from it → OSD (scrub), ↑ again → video
+ *   ↓ again          → TRACKS: every episode in one row (current focused) + voiceover / subtitles /
+ *                      quality; ↑ from the episode row → CONTROLS
+ *   Movies:
+ *   ↓ once           → OSD: seek bar with position marker; ← → scrub, commits ~1 s after release or on OK
  *   ↓ again          → TRACKS: voiceover / subtitles / quality panel; ↑ from its top row → OSD
  *   ← / → (video)    → quick jump: seek bar at the bottom + how far the burst moved. Steps grow over a burst
  *                      of presses / a hold: 2 s ×3 → 5 s ×3 → 10 s ×4 → 30 s ×4 → 1 min ×4 → 2 min ×4 → 3 min
@@ -110,7 +116,8 @@ private fun fineStepMs(heldMs: Long) = when {
  *   OK (skip button) → while «Пропустить заставку / титры» / «Следующая серия» is up (first ~8 s
  *                      of a known intro, recap or credits, with no overlay open): skip it
  *   audio-track key  → next voiceover         CC key → subtitles on/off
- *   Back             → panel → OSD, scrub → cancel, otherwise exit (progress is saved)
+ *   media ⏮ / ⏭      → previous / next episode
+ *   Back             → panel → row (serials) / OSD (movies), row → video, scrub → cancel, else exit
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -156,6 +163,10 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
     }
     var panelHasFocus by remember { mutableStateOf(false) }
     var panelFocusTick by remember { mutableIntStateOf(0) }
+    var controlsHasFocus by remember { mutableStateOf(false) }
+    var controlsFocusTick by remember { mutableIntStateOf(0) }
+    // Serials (2+ episodes or parts) get the ⏮ ⏯ ⏭ row as the first ↓ level.
+    val serial = ui.episodes.isNotEmpty()
 
     // Pause sign: big for a moment after the user pauses, then a small badge. Pauses made by
     // frame stepping show nothing — that's a still frame you're looking at.
@@ -235,7 +246,7 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
         // requestFocus() "succeeds" while a panel card is still focused (the panel is fading out),
         // and focus then vanished with the card: the remote went dead after picking an episode.
         // Keep asking until the root really holds focus.
-        if (overlay != Overlay.TRACKS) repeat(40) {
+        if (overlay != Overlay.TRACKS && overlay != Overlay.CONTROLS) repeat(40) {
             runCatching { rootFocus.requestFocus() }
             delay(30)
             if (rootFocused && it >= 10) return@LaunchedEffect
@@ -247,6 +258,7 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
             // playWhenReady, not isPlaying: a stream still buffering at 4 s kept the OSD up for good
             // (and with it hid the skip button). Paused by the owner → the OSD stays.
             Overlay.OSD -> if (scrubMs == null) { delay(4_000); if (vm.player.playWhenReady) overlay = Overlay.NONE }
+            Overlay.CONTROLS -> { delay(4_000); if (vm.player.playWhenReady) overlay = Overlay.NONE }
             Overlay.FINE -> { fineBar = true; delay(3_000); fineBar = false }
             else -> Unit
         }
@@ -289,7 +301,8 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
 
     BackHandler {
         when {
-            overlay == Overlay.TRACKS -> overlay = Overlay.OSD
+            overlay == Overlay.TRACKS -> overlay = if (serial) Overlay.CONTROLS else Overlay.OSD
+            overlay == Overlay.CONTROLS -> overlay = Overlay.NONE
             overlay == Overlay.FINE -> exitFine()
             scrubMs != null -> cancelScrub()
             // Leaving a movie in its credits: ask for the IMDb rating first (once per title).
@@ -315,15 +328,20 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
                 }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 lastInput = System.currentTimeMillis()
-                if (overlay == Overlay.TRACKS) {
-                    // The panel handles its own D-pad — unless focus never made it in.
-                    if (!panelHasFocus && e.key in DPAD_KEYS) { panelFocusTick++; return@onPreviewKeyEvent true }
+                if ((overlay == Overlay.TRACKS || overlay == Overlay.CONTROLS) && e.key in DPAD_KEYS) {
+                    // The row / panel handles its own D-pad — unless focus never made it in.
+                    val inside = if (overlay == Overlay.TRACKS) panelHasFocus else controlsHasFocus
+                    if (!inside) {
+                        if (overlay == Overlay.TRACKS) panelFocusTick++ else controlsFocusTick++
+                        return@onPreviewKeyEvent true
+                    }
                     return@onPreviewKeyEvent false
                 }
                 when (e.nativeKeyEvent.keyCode) {
                     AKeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> { vm.cycleAudio(); overlay = Overlay.OSD; return@onPreviewKeyEvent true }
                     AKeyEvent.KEYCODE_CAPTIONS -> { vm.toggleSubtitles(); overlay = Overlay.OSD; return@onPreviewKeyEvent true }
                     AKeyEvent.KEYCODE_MEDIA_NEXT -> { vm.playNext(); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_PREVIOUS -> { vm.playPrev(); return@onPreviewKeyEvent true }
                 }
                 val repeat = e.nativeKeyEvent.repeatCount
                 when (e.key) {
@@ -345,14 +363,14 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
                         Overlay.OSD -> when (e.key) {
                             Key.DirectionLeft -> { scrub(false, repeat); true }
                             Key.DirectionRight -> { scrub(true, repeat); true }
-                            Key.DirectionDown -> { cancelScrub(); overlay = Overlay.TRACKS; true }
+                            Key.DirectionDown -> { cancelScrub(); overlay = if (serial) Overlay.CONTROLS else Overlay.TRACKS; true }
                             Key.DirectionUp -> { cancelScrub(); overlay = Overlay.NONE; true }
                             Key.DirectionCenter, Key.Enter -> { if (scrubMs != null) commitScrub() else togglePause(); true }
                             else -> false
                         }
                         else -> when (e.key) { // NONE
                             Key.DirectionUp -> { enterFine(); true }
-                            Key.DirectionDown -> { overlay = Overlay.OSD; true }
+                            Key.DirectionDown -> { overlay = if (serial) Overlay.CONTROLS else Overlay.OSD; true }
                             Key.DirectionLeft -> { quickSeek(false, repeat); true }
                             Key.DirectionRight -> { quickSeek(true, repeat); true }
                             Key.DirectionCenter, Key.Enter -> {
@@ -481,7 +499,7 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
         }
 
         AnimatedVisibility(
-            visible = overlay == Overlay.OSD || overlay == Overlay.TRACKS,
+            visible = overlay == Overlay.OSD || overlay == Overlay.CONTROLS || overlay == Overlay.TRACKS,
             enter = slideInVertically(tween(240)) { it } + fadeIn(tween(240)),
             exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(200)),
             modifier = Modifier.align(Alignment.BottomStart),
@@ -517,6 +535,24 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
                     if (stats.isNotEmpty()) Text(stats, style = MaterialTheme.typography.labelMedium, color = K.muted.copy(alpha = 0.8f))
                 }
                 AnimatedVisibility(
+                    visible = serial && (overlay == Overlay.CONTROLS || overlay == Overlay.TRACKS),
+                    enter = expandVertically(tween(200), expandFrom = Alignment.Top),
+                    exit = shrinkVertically(tween(200), shrinkTowards = Alignment.Top),
+                ) {
+                    ControlsRow(
+                        ui, playing = wantsPlay, focusTick = controlsFocusTick,
+                        // In TRACKS the row stays on screen but focus lives in the panel.
+                        active = overlay == Overlay.CONTROLS,
+                        onFocusInside = { controlsHasFocus = it },
+                        onPrev = { vm.playPrev() },
+                        onToggle = { if (vm.player.playWhenReady) { vm.player.pause(); userPaused = true } else vm.player.play() },
+                        onNext = { vm.playNext() },
+                        onUp = { overlay = Overlay.OSD },
+                        onDown = { overlay = Overlay.TRACKS },
+                        onBack = { overlay = Overlay.NONE },
+                    )
+                }
+                AnimatedVisibility(
                     visible = overlay == Overlay.TRACKS,
                     // One motion: the panel grows/shrinks and the bar rides with it (an outer
                     // animateContentSize used to lag behind, so the bar "fell" after the panel vanished).
@@ -525,7 +561,7 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
                 ) {
                     TracksPanel(
                         vm, ui, panelFocusTick, hasFocus = { panelHasFocus }, onFocusInside = { panelHasFocus = it },
-                        onExitUp = { overlay = Overlay.OSD }, onEpisodePicked = { overlay = Overlay.NONE },
+                        onExitUp = { overlay = if (serial) Overlay.CONTROLS else Overlay.OSD }, onEpisodePicked = { overlay = Overlay.NONE },
                     )
                 }
             }
@@ -592,10 +628,79 @@ private fun jumpStepMs(n: Int): Long = when {
 }
 
 /**
- * Every option of every kind on screen at once: the previous / next episode on top, then one
- * horizontal row per track type. The next episode gets focus when the panel opens (else the
- * previous one, else the current voiceover), so ← → OK is the whole interaction.
- * Long-press on an episode card swaps that row for every episode of the title.
+ * Serials' first ↓ level: ‹ Предыдущая · ❚❚ / ▶ · Следующая › (focus on next, else play/pause).
+ * ↑ → seek bar (scrub), ↓ → episodes + tracks, Back → video. Prev/next keep the row up so you can
+ * step through several episodes; it hides 4 s after the last key while playing.
+ */
+@Composable
+private fun ControlsRow(
+    ui: PlayerUi,
+    playing: Boolean,
+    focusTick: Int,
+    active: Boolean,
+    onFocusInside: (Boolean) -> Unit,
+    onPrev: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val nextFocus = remember { FocusRequester() }
+    val playFocus = remember { FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    // Same as the panel: requestFocus() can "succeed" while the row is still expanding.
+    LaunchedEffect(focusTick, active, ui.next != null) {
+        if (!active) return@LaunchedEffect
+        repeat(30) {
+            if (it >= 5 && inside) return@LaunchedEffect
+            runCatching { if (ui.next != null && it < 10) nextFocus.requestFocus() else playFocus.requestFocus() }
+            delay(40)
+        }
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .onFocusChanged { inside = it.hasFocus; onFocusInside(it.hasFocus) }
+            .focusProperties { canFocus = active }
+            .onPreviewKeyEvent { e ->
+                when (e.key) {
+                    // Back is caught as a key: with a button focused it never reached the BackHandler.
+                    Key.Back -> { if (e.type == KeyEventType.KeyUp) onBack(); true }
+                    Key.DirectionUp -> { if (e.type == KeyEventType.KeyDown) onUp(); true }
+                    Key.DirectionDown -> { if (e.type == KeyEventType.KeyDown) onDown(); true }
+                    else -> false
+                }
+            },
+    ) {
+        ui.prev?.let { p -> ControlButton("‹ Предыдущая", p.label, null, onPrev) }
+        ControlButton(if (playing) "❚❚  Пауза" else "▶  Играть", null, playFocus, onToggle)
+        ui.next?.let { n -> ControlButton("Следующая ›", n.label, nextFocus, onNext) }
+    }
+}
+
+@Composable
+private fun ControlButton(text: String, detail: String?, focus: FocusRequester?, onClick: () -> Unit) {
+    androidx.tv.material3.Button(
+        onClick = onClick,
+        scale = androidx.tv.material3.ButtonDefaults.scale(focusedScale = 1f),
+        colors = androidx.tv.material3.ButtonDefaults.colors(
+            containerColor = K.surfaceHi.copy(alpha = 0.9f),
+            contentColor = K.text,
+            focusedContainerColor = K.accent,
+            focusedContentColor = K.onAccent,
+        ),
+        modifier = if (focus != null) Modifier.focusRequester(focus) else Modifier,
+    ) {
+        Text(text, maxLines = 1)
+        detail?.let { Text("  $it", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+    }
+}
+
+/**
+ * Every option of every kind on screen at once: every episode of the title on top (current one
+ * focused, the row scrolls through all the others), then one horizontal row per track type.
  */
 @Composable
 private fun TracksPanel(
@@ -610,18 +715,11 @@ private fun TracksPanel(
     val audioFocus = remember { FocusRequester() }
     val firstFocus = remember { FocusRequester() }
     val episodeFocus = remember { FocusRequester() }
-    var picking by remember { mutableStateOf(false) }
-    // The picker opens while OK is still held (long-press): ignore that press's repeats and
-    // release, or letting go would play the focused episode. Arm on a fresh press.
-    var armed by remember { mutableStateOf(true) }
-    val hasEpisodes = ui.prev != null || ui.next != null
-    // Focus the next episode (or the current voiceover; its row scrolls to it first); fall back
+    val hasEpisodes = ui.episodes.isNotEmpty()
+    // Focus the current episode (or the current voiceover; its row scrolls to it first); fall back
     // to the first chip. requestFocus() can "succeed" before the panel is laid out (it is still
     // expanding), which used to cost an extra key press: keep asking until focus is really inside.
-    // Opening / closing the picker swaps the focused card out, so insist for the first ~200 ms
-    // even if focus looks inside (it can still sit on the card that just left).
-    LaunchedEffect(focusTick, picking) {
-        if (picking) armed = false
+    LaunchedEffect(focusTick) {
         repeat(30) {
             if (it >= 5 && hasFocus()) return@LaunchedEffect
             runCatching {
@@ -634,8 +732,8 @@ private fun TracksPanel(
             delay(40)
         }
     }
-    val play: (EpisodeCard) -> Unit = { e -> picking = false; vm.playEpisode(e.season, e.episode); onEpisodePicked() }
-    // ↑ from the top row leaves the panel and brings the seek bar back.
+    val play: (EpisodeCard) -> Unit = { e -> vm.playEpisode(e.season, e.episode); onEpisodePicked() }
+    // ↑ from the top row leaves the panel (serials: back to the ⏮ ⏯ ⏭ row; movies: the seek bar).
     val exitUp = Modifier.onPreviewKeyEvent { e ->
         if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { onExitUp(); true } else false
     }
@@ -644,33 +742,18 @@ private fun TracksPanel(
         Modifier
             .onFocusChanged { onFocusInside(it.hasFocus) }
             .onPreviewKeyEvent { e ->
-                // Back: picker → episode row, else panel → seek bar. Caught as a key here: with a
-                // card focused, Back never reached the BackHandler — it only cleared focus.
+                // Back: panel → previous level. Caught as a key here: with a card focused, Back
+                // never reached the BackHandler — it only cleared focus.
                 if (e.key == Key.Back) {
-                    if (e.type == KeyEventType.KeyUp) { if (picking) picking = false else onExitUp() }
+                    if (e.type == KeyEventType.KeyUp) onExitUp()
                     return@onPreviewKeyEvent true
                 }
-                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
-                if (!ok || armed) return@onPreviewKeyEvent false
-                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) { armed = true; false } else true
+                false
             }
-            .clip(RoundedCornerShape(10.dp)).background(K.surface.copy(alpha = 0.92f)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .clip(RoundedCornerShape(10.dp)).background(K.surface.copy(alpha = 0.92f)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (hasEpisodes) {
-            Box(exitUp) {
-                if (picking) EpisodePicker(ui.episodes, episodeFocus, play)
-                else Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Серии", style = MaterialTheme.typography.labelMedium, color = K.muted, modifier = Modifier.width(96.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                        ui.prev?.let { e ->
-                            EpisodeTile(e, "‹ Предыдущая", if (ui.next == null) episodeFocus else null, { play(e) }, { picking = true })
-                        }
-                        ui.next?.let { e -> EpisodeTile(e, "Следующая ›", episodeFocus, { play(e) }, { picking = true }) }
-                    }
-                }
-            }
-        }
+        if (hasEpisodes) Box(exitUp) { EpisodeStrip(ui.episodes, episodeFocus, play) }
         Box(if (hasEpisodes) Modifier else exitUp) {
             TrackRow("Озвучка", ui.audio, audioFocus, firstFocus) { i, _ -> vm.selectAudio(i) }
         }
@@ -679,18 +762,19 @@ private fun TracksPanel(
     }
 }
 
-/** Every episode of the title in one row, the current one focused; OK plays, Back returns. */
+/** Every episode of the title in one row (across seasons), scrolled to and focused on the current one. */
 @Composable
-private fun EpisodePicker(episodes: List<EpisodeCard>, focus: FocusRequester, onPick: (EpisodeCard) -> Unit) {
+private fun EpisodeStrip(episodes: List<EpisodeCard>, focus: FocusRequester, onPick: (EpisodeCard) -> Unit) {
     val at = episodes.indexOfFirst { it.current }.coerceAtLeast(0)
     val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // An off-screen card isn't composed and can't take focus: scroll to the current one first.
+    // An off-screen card isn't composed and can't take focus: scroll to the current one first,
+    // one card in so the previous episode shows to its left.
     LaunchedEffect(Unit) { rowState.scrollToItem((at - 1).coerceAtLeast(0)) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Все серии", style = MaterialTheme.typography.labelMedium, color = K.muted, modifier = Modifier.width(96.dp))
-        LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+        Text("Серии", style = MaterialTheme.typography.labelMedium, color = K.muted, modifier = Modifier.width(96.dp))
+        LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
             itemsIndexed(episodes, key = { _, e -> "${e.season}-${e.episode}" }) { i, e ->
-                EpisodeTile(e, if (e.current) "Сейчас" else null, if (i == at) focus else null, { onPick(e) }, null)
+                EpisodeTile(e, if (e.current) "Сейчас" else null, if (i == at) focus else null) { onPick(e) }
             }
         }
     }
@@ -698,16 +782,15 @@ private fun EpisodePicker(episodes: List<EpisodeCard>, focus: FocusRequester, on
 
 /** 16:9 episode still with "S2·E5 · title" and how far it was watched. */
 @Composable
-private fun EpisodeTile(e: EpisodeCard, caption: String?, focus: FocusRequester?, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+private fun EpisodeTile(e: EpisodeCard, caption: String?, focus: FocusRequester?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
-        onLongClick = onLongClick,
         shape = CardDefaults.shape(shape),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, K.accent), shape = shape)),
         // No zoom: a scaled card would be clipped by the panel.
         scale = CardDefaults.scale(focusedScale = 1f),
-        modifier = Modifier.width(208.dp).aspectRatio(16f / 9f)
+        modifier = Modifier.width(176.dp).aspectRatio(16f / 9f)
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
     ) {
         Box(Modifier.fillMaxSize().background(K.surfaceHi)) {
@@ -720,13 +803,18 @@ private fun EpisodeTile(e: EpisodeCard, caption: String?, focus: FocusRequester?
                         .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
+            if (e.progress >= 1f) Text(
+                "✓", style = MaterialTheme.typography.labelMedium, color = K.onAccent,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp)).background(K.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+            )
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
                 Text(
                     listOfNotNull(e.label, e.title).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium, color = K.text,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                 )
-                if (e.progress > 0f) ProgressLine(e.progress, height = 3.dp)
+                if (e.progress > 0f && e.progress < 1f) ProgressLine(e.progress, height = 3.dp)
             }
         }
     }
