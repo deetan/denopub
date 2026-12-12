@@ -264,3 +264,7 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   Checked: kino.pub no longer resolves, kino.watch redirects to its login page; the apps already
   use https://kino.watch/api/ (since 9c943fb); it and the old hosts answer 401/502 together (one flaky backend). User-facing name → kino.watch in both apps;
   applicationId and code identifiers stay.
+
+## 2026-12-12 — One update button: ⟳ becomes «Обновить до X.Y.Z»
+- Owner: "кнопка «Проверить обновление» … если есть обновление, то она сразу же меняется на «Обновить на
+  какую-то новую версию»." Android only (Natapub has no self-update).
