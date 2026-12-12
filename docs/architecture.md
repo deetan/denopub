@@ -168,7 +168,7 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   «Похожие» (serials: also folds the header while focused). Log: `related <imdb>: imdb N -> kino.pub M`.
 - **IMDb rating** (`data/api/ImdbRater.kt`, `ui/common/RateDialog.kt`): the owner's own rating is
   read from public GraphQL (`title.userRating(userId: "ur0218725")`); writes go to his **movies
-  service** (`~/Projects/movies`, `github.com/deetan/movies`, `POST den.tanaev.su/movies/api/rate`
+  service** (`~/Projects/movies`, `github.com/deetan/movies`, `POST tanaev.dev/movies/api/rate`
   with `x-imdb-user` + `x-rate-key`). That server keeps the IMDb session cookie encrypted — never
   copy cookies to the TV. The TV's device key (DataStore `local` → `imdb_rate_key`) comes from
   claiming a pairing code (`/api/rating/claim`, code from the site's *Ratings & sync → Add another

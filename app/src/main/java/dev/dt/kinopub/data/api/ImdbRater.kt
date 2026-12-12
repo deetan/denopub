@@ -24,7 +24,7 @@ sealed interface RateResult {
 }
 
 /**
- * Ratings on the owner's IMDb account, through his movies service (den.tanaev.su/movies,
+ * Ratings on the owner's IMDb account, through his movies service (tanaev.dev/movies,
  * repo deetan/movies). The IMDb session cookie lives there, encrypted; the TV only holds a
  * per-device key, obtained once by claiming a pairing code ("Ratings & sync → Add another
  * device"). Reading the current rating needs no key: IMDb ratings of this profile are public.
@@ -85,7 +85,7 @@ class ImdbRater(private val http: OkHttpClient, private val prefs: LocalPrefs) {
     private fun JsonObject?.error() = this?.get("error")?.jsonPrimitive?.contentOrNull
 
     companion object {
-        const val BASE = "https://den.tanaev.su/movies"
+        const val BASE = "https://tanaev.dev/movies"
         const val USER = "ur0218725" // the owner's public IMDb profile (deetan)
 
         fun tconst(imdbNumericId: Long) = "tt" + imdbNumericId.toString().padStart(7, '0')

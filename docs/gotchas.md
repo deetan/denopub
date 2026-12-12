@@ -138,3 +138,10 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
 - **Catalog merges**: `art-catalog.py merge` skips repeated ids only — the same picture can come back
   under a new id (Kramskoi spelled two ways); look for repeated `commons`/`url` before merging. Tate serves
   real JPEGs as `application/octet-stream`; the checker sniffs the bytes, and Android decodes them fine.
+
+## Movies service moved: den.tanaev.su → tanaev.dev (2026-12-12)
+`den.tanaev.su` answers 301 to `tanaev.dev`. OkHttp follows a 301 on a POST as a **GET**, so
+`POST /api/rate` became `GET /api/rate` → the rate dialog said «Не получилось: Not found», and
+«Убрать из рекомендаций» (POST …/dismiss) failed the same way; GETs (recommendations) kept working.
+`ImdbRater.BASE` now points at `https://tanaev.dev/movies`. If the service moves again, change BASE —
+never rely on a redirect for a POST.

@@ -64,7 +64,7 @@ showing only intentional references (credits, the kinopub API name).
 
 | Feature | Code | Default for a copy |
 |---|---|---|
-| **IMDb rating** (rate dialog after a movie, «Оценить на IMDb» on the title card) | `data/api/ImdbRater.kt` (`USER = "ur0218725"`, `BASE = den.tanaev.su/movies`), `ui/common/RateDialog.kt`, `PlayerController.offerRating`, `DetailsScreen` (rating button, `myRating`) | **Remove.** It reads and writes *denopub owner's* IMDb account through his private server. Never point a copy at it. Delete the button, the `offerRating` call and the rater from `AppContainer`. |
+| **IMDb rating** (rate dialog after a movie, «Оценить на IMDb» on the title card) | `data/api/ImdbRater.kt` (`USER = "ur0218725"`, `BASE = tanaev.dev/movies`), `ui/common/RateDialog.kt`, `PlayerController.offerRating`, `DetailsScreen` (rating button, `myRating`) | **Remove.** It reads and writes *denopub owner's* IMDb account through his private server. Never point a copy at it. Delete the button, the `offerRating` call and the rater from `AppContainer`. |
 | IMDb plot + trailers | `data/api/ImdbClient.kt` | Keep — public, no account. |
 | kino.pub client creds | `KinopubApi.kt` `client_id = "xbmc"` | Keep — the Kodi plugin's public creds. The new person logs in with **their own** kino.pub account (device code on kino.pub/device). |
 | Wishlist folder name | `Repository.WISHLIST_TITLE = "Wishlist"` (also matches «Хочу посмотреть») | Keep; auto-created on first add. |

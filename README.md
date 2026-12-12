@@ -34,7 +34,7 @@ card also shows the English IMDb description (OK on the description opens it in 
 IMDb/kino.pub trailers, a «Похожие» row at the bottom (IMDb's "More like this" that kino.pub has), and a **rate on IMDb** button (1–10, shows your current rating). When a
 movie ends — or you leave it in the last 10 % — the TV asks once for an IMDb rating (skipped if you
 rated it already). Marking a whole movie or serial watched asks too. Ratings go to your IMDb account through the [movies](https://github.com/deetan/movies)
-service (den.tanaev.su/movies), which holds the IMDb session; the TV is paired once with a code
+service (tanaev.dev/movies), which holds the IMDb session; the TV is paired once with a code
 from its *Ratings & sync → Add another device*. While playing, a soft **«Пропустить заставку» /
 «Пропустить пересказ» / «Следующая серия ›»** button appears for a few seconds when a known
 intro, recap or credits starts (OK presses it); times come from the free crowdsourced databases

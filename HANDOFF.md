@@ -187,7 +187,7 @@ instead.
   - Wishlist removal is retried until it's confirmed.
 - **2026-10-24:**
   - IMDb rating: at the end of a movie (once per title, not if already rated) and from the title
-    card, via the movies service (den.tanaev.su/movies) — its IMDb session cookie never leaves that
+    card, via the movies service (tanaev.dev/movies) — its IMDb session cookie never leaves that
     server; the TV holds only a per-device key from a pairing code. Movies only at the end; series
     are rated from the title card.
 - **2026-11-05:**
