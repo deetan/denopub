@@ -710,10 +710,10 @@ private fun HomeBackdrop(url: String?) {
     Box(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(
-                0f to K.bg.copy(alpha = 0.05f), 0.3f to K.bg.copy(alpha = 0.45f),
-                0.6f to K.bg.copy(alpha = 0.85f), 1f to K.bg,
+                0f to K.bg.copy(alpha = 0.1f), 0.25f to K.bg.copy(alpha = 0.4f),
+                0.5f to K.bg.copy(alpha = 0.8f), 0.75f to K.bg.copy(alpha = 0.95f), 1f to K.bg,
             ))
-            .background(Brush.horizontalGradient(0f to K.bg.copy(alpha = 0.7f), 0.55f to K.bg.copy(alpha = 0.2f), 1f to Color.Transparent)),
+            .background(Brush.horizontalGradient(0f to K.bg.copy(alpha = 0.75f), 0.7f to K.bg.copy(alpha = 0.35f), 1f to K.bg.copy(alpha = 0.1f))),
     )
 }
 
