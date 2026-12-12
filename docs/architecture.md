@@ -216,8 +216,10 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   2.5 s exits. Focus returns to the card you left (`HomeViewModel.lastFocusKey`).
 - **Home backdrop** (`HomeBackdrop`, owner 2026-12-12): the focused Continue title's art (the same
   `poster` URL the cards use) fills the whole screen behind Home — the hero has no image of its own.
-  Vertical scrim from `K.bg` 10 % at the top (80 % by mid-screen) to 100 % at the bottom plus a light left scrim for the
-  hero text and row titles. Changes wait a 300 ms dwell, then `Crossfade` (450 ms). Performance:
+  Steep vertical scrim (owner: much more aggressive): art 100 % only at the very top edge, ~45 % at
+  15 %, ~25 % under the hero text and buttons, ~8 % at half height, plain `K.bg` from 65 % (the first
+  row of cards). The hero's right column is capped to end before the top bar (`topBarLeft`), so a
+  wide «Обновить до X.Y.Z» ellipsizes the episode line instead of covering it. Changes wait a 300 ms dwell and the new image's decode, then `Crossfade` (450 ms; no dark dip). Performance:
   one image (two only mid-fade), decoded at 960×540 under the scrim, no blur. It stays on the last
   Continue title while focus is in lower rows; no Continue rows → no backdrop. Natapub: `Backdrop`
   in `ui/Home.tsx` + `.home-bg` CSS gradients.

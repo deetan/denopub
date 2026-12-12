@@ -112,7 +112,7 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
 - Login (device code; refreshes single-flight; a rejected refresh returns to the login screen).
 - Throttled API client (`KinopubApi.throttled`), HTML error pages → "kino.watch is not responding (HTTP n)".
 - Home: compact hero over a full-screen backdrop of the focused Continue title (`Backdrop`: 300 ms
-  dwell, the new `<img>` fades in once loaded, CSS `linear-gradient` scrim to `--bg` at the bottom, no
+  dwell, the new `<img>` fades in once loaded, steep CSS `linear-gradient` scrim, plain `--bg` from 65 % down, no
   blur), Continue Series / Movies / Kids with the same candidates, resume rule and
   recency (`startedAt` / `playedAt` in localStorage), kids rule and background classification,
   Wishlist = the account's bookmark folder **"watch"** (Natapub runs on its own kino.pub account,

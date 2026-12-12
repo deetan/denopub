@@ -43,6 +43,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -295,7 +299,17 @@ fun HomeScreen(
     // row, see ContinueHero); the switch waits out a short dwell so flying past cards loads nothing.
     var backdropWanted by remember { mutableStateOf(data.continueWatching.firstOrNull()?.poster) }
     var backdrop by remember { mutableStateOf(backdropWanted) }
-    LaunchedEffect(backdropWanted) { kotlinx.coroutines.delay(BACKDROP_DWELL_MS); backdrop = backdropWanted }
+    // Left edge of the top bar (update button, «Поиск», «Картины»), so the hero's right column ends
+    // before it instead of running under a wider «Обновить до X.Y.Z».
+    var topBarLeft by remember { mutableStateOf(Dp.Unspecified) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val backdropCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(backdropWanted) {
+        kotlinx.coroutines.delay(BACKDROP_DWELL_MS)
+        // Decode first, so the crossfade never fades the old art out into an empty (dark) frame.
+        backdropWanted?.let { coil3.SingletonImageLoader.get(backdropCtx).execute(backdropRequest(backdropCtx, it)) }
+        backdrop = backdropWanted
+    }
 
     Box(
         Modifier.fillMaxSize().onPreviewKeyEvent {
@@ -317,7 +331,7 @@ fun HomeScreen(
             var focused by remember { mutableStateOf(data.continueWatching.first()) }
             LaunchedEffect(focused.poster) { backdropWanted = focused.poster }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ContinueHero(focused)
+                ContinueHero(focused, topBarLeft)
                 @Composable
                 fun card(e: ContinueEntry, first: Boolean) = ContinueCard(
                     title = splitTitle(e.title).first,
@@ -516,7 +530,8 @@ fun HomeScreen(
         // Always-visible top bar, top-right: update button (ui/home/UpdateButton.kt), «Поиск»,
         // «Картины»; ↑ from the first row reaches it.
         Row(
-            Modifier.align(Alignment.TopEnd).padding(top = K.screenPadV, end = K.screenPadH),
+            Modifier.align(Alignment.TopEnd).padding(top = K.screenPadV, end = K.screenPadH)
+                .onGloballyPositioned { c -> topBarLeft = with(density) { c.boundsInRoot().left.toDp() } },
             horizontalArrangement = Arrangement.spacedBy(K.cardGap),
         ) {
         // The buttons float over the hero with no focusable neighbours below, so the default
@@ -658,7 +673,9 @@ private fun continueMeta(e: ContinueEntry): String {
 
 /** Big description of the focused "continue" card: answers "what was this, where am I". */
 @Composable
-private fun ContinueHero(e: ContinueEntry) {
+private fun ContinueHero(e: ContinueEntry, topBarLeft: Dp = Dp.Unspecified) {
+    // Its right column starts at screenPadH + 420 + 32 dp and must end 16 dp before the top bar.
+    val infoMax = if (topBarLeft == Dp.Unspecified) Dp.Unspecified else maxOf(120.dp, topBarLeft - K.screenPadH - 420.dp - 32.dp - 16.dp)
     // Compact, two columns: what it is (left) · where you are (right). ~92dp tall so 3.5
     // Continue rows fit under it.
     // Its art is the full-screen [HomeBackdrop] behind it now (owner, 2026-12-12).
@@ -673,11 +690,12 @@ private fun ContinueHero(e: ContinueEntry) {
                 Text(ru, style = MaterialTheme.typography.headlineSmall, color = K.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 original?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = K.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.widthIn(max = infoMax), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         listOfNotNull(e.episodeLabel, continueMeta(e)).joinToString("  ·  "),
                         style = MaterialTheme.typography.bodyMedium, color = K.text, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
                     if (e.newEpisodes > 0) Badge("+${e.newEpisodes} ${plural(e.newEpisodes, "новая", "новые", "новых")}")
                 }
@@ -692,28 +710,33 @@ private fun ContinueHero(e: ContinueEntry) {
 
 private const val BACKDROP_DWELL_MS = 300L
 
+/** Same request for the preload and the image, so the second is a memory-cache hit. */
+private fun backdropRequest(ctx: android.content.Context, url: String) =
+    coil3.request.ImageRequest.Builder(ctx).data(url).size(960, 540).build()
+
 /**
  * Full-screen art behind all of Home: one image (crossfading on change), decoded at half 1080p —
  * it sits under a scrim, and a full-size bitmap per title is too much for the Chromecast. No blur.
- * Vertical fade: the art shows almost fully at the top and melts into the plain background at the
- * bottom; a light left scrim keeps the hero text and row titles readable.
+ * Steep vertical fade: full art only at the very top edge, dim (~25 %) under the hero text and the
+ * buttons, plain background from the first row of cards down.
  */
 @Composable
 private fun HomeBackdrop(url: String?) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.animation.Crossfade(url, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { u ->
         if (u != null) AsyncImage(
-            remember(u) { coil3.request.ImageRequest.Builder(ctx).data(u).size(960, 540).build() },
+            remember(u) { backdropRequest(ctx, u) },
             null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
         )
     }
     Box(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(
-                0f to K.bg.copy(alpha = 0.1f), 0.25f to K.bg.copy(alpha = 0.4f),
-                0.5f to K.bg.copy(alpha = 0.8f), 0.75f to K.bg.copy(alpha = 0.95f), 1f to K.bg,
-            ))
-            .background(Brush.horizontalGradient(0f to K.bg.copy(alpha = 0.75f), 0.7f to K.bg.copy(alpha = 0.35f), 1f to K.bg.copy(alpha = 0.1f))),
+                // art visible: 100 % at the very top, ~45 % at 15 %, ~25 % under the header and
+                // buttons, ~8 % at half height, none from the first row of cards (owner, 2026-12-12).
+                0f to Color.Transparent, 0.15f to K.bg.copy(alpha = 0.55f), 0.3f to K.bg.copy(alpha = 0.75f),
+                0.5f to K.bg.copy(alpha = 0.92f), 0.65f to K.bg,
+            )),
     )
 }
 

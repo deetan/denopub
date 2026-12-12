@@ -278,4 +278,5 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   background, crossfade on focus change, no blur (Chromecast/Tizen performance); both apps.
 - Continue vanished for an hour: kino.watch 502s ~1 in 3 calls, 3 raw 502s tripped the breaker
   mid-Continue. Now GETs retry (1 s, 3 s) and the breaker counts calls failed after retries;
-  POSTs are not retried (a 502 may hide an applied toggle — R9). Both apps.
+  POSTs are not retried (worker's call, not the owner's: a 502 may hide an applied toggle — R9). Both apps.
+- Owner (photo): backdrop fade "much more aggressive" — art ~25 % under the header, none by the first row.
