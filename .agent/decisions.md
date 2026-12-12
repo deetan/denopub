@@ -239,3 +239,20 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   есть рефреш… показываем какое-то конечное количество, и потом в конце показываем рефреш."
 - So: a bigger pool (more kino.pub pages), the row shows the same count as the recommendation rows,
   ↻ at the end brings the next batch, like the rec rows' MoreCard.
+
+## 2026-12-12 — Home «Проверить обновление» button; R6 partial-failure gap
+- Owner: "давай еще наверху сделаем кнопочку проверить обновление … с кругленькими стрелочками";
+  Natapub has no self-update, so it is Android only.
+- Owner reported Continue/kids/films rows vanished: kino.pub 502 on 37/38 checks, one success replaced
+  the cached list (R6 only covered "all failed"). Fix: failed candidates keep their previous entry.
+
+## 2026-12-12 — «Лучшее за 2 года»: whole IMDb 7+ pool; year window by month
+- Owner: "давай лучше за 2 года писать … не 300, а все, типа с рейтингами больше 7" and "в 27 году первые
+  4 месяца показываем 25-26 и 27 год, а начиная с мая, с 26-27."
+- So: pool = every film in the window with IMDb ≥ 7 (≥1000 votes); Jan–Apr window = Y-2..Y, May–Dec = Y-1..Y.
+
+## 2026-12-12 — «Лучшее за 2 года»: «Убрать из списка» on long-press; no watched films
+- Owner: "при лонгтапе сделаем штуку убрать из списка … чтобы она запоминалась, убиралась из списка. И
+  второе, убирать оттуда просмотренные фильмы."
+- Local hidden-id set (not a kino.pub write); watched/started films dropped using cached checks.
+- 502 pause: owner "Да, паузу после 502-х сделай на обоих" — 3 failures in a row → 60 s pause (up to 5 min), both apps.

@@ -70,9 +70,10 @@ the Natapub home bar.
   Test: `R4_*`.
 - R5 Half-watched unsubscribed serials touched within 120 days stay on Continue (Foundation) —
   check: `continue: candidates` includes them. Test: `R5_*`.
-- R6 Home keeps the previous rows when a part **fails** (sleeping Chromecast; Continue throws when its
-  checks failed); a clean empty load is shown empty (R4) — check: launch with no network, all rows
-  from `home.json` remain. Test: `R6_*`.
+- R6 Home keeps the previous rows when a part **fails** (sleeping Chromecast; Continue throws when all
+  its checks failed); when some /watching checks fail, those titles keep their cached Continue entry
+  (kino.pub 502 storm); a clean empty load is shown empty (R4) — check: launch with no network, all
+  rows from `home.json` remain; `continue: kept N previous entries`. Test: `R6_*`.
 - R7 Natapub home bar: Paintings tile first; tiles carry `position` 1..n — check:
   `preview-svc: order:` log and the TV's bar. No unit test (TypeScript, Natapub has no test runner).
 - R8 Weather band is one row; days in `FitRow`, nothing runs off the edge — check with forced

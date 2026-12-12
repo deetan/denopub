@@ -42,6 +42,19 @@ export function PosterCard(p: {
   );
 }
 
+/** ↻ at the end of a row (Android's MoreCard): the next batch. Poster-sized, like PosterCard. */
+export function MoreCard(p: { focused: boolean; width?: number }) {
+  const w = p.width || 150;
+  return (
+    <div class="poster" style={{ width: w + 'px' }}>
+      <div class={'card more-card' + (p.focused ? ' f' : '')} style={{ width: w + 'px', height: Math.round(w * 1.5) + 'px' }}>
+        <div class="more-glyph">↻</div>
+        <div class="t-body">{S.more}</div>
+      </div>
+    </div>
+  );
+}
+
 /** 16:9 "continue" card: what, which episode, how far in. */
 export function ContinueCard(p: {
   title: string; image?: string | null; episodeLabel: string | null; meta: string; progress: number;

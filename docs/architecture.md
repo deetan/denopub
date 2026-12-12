@@ -43,15 +43,33 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
 - **Home reload** (`Repository.home()` → `homePart`): a row whose load **fails** keeps its previous
   content (R6, sleeping Chromecast); a row that loads fine but **empty** is shown empty (R4, removing
   the last wishlist/Continue item). `continueWatching` throws when its list is empty because
-  `/watching` checks failed, so a dead network counts as a failure. Fresh/hot rows are never really
+  `/watching` checks failed, so a dead network counts as a failure; when only **some** checks fail
+  (kino.pub 502 to 37 of 38, 2026-12-12), each failed title keeps its entry from the cached Home
+  (`keptForFailedChecks`, re-sorted by R1 activity; no previous entry → left out; log `continue: kept
+  N previous entries for failed checks`). Fresh/hot rows are never really
   empty, so for them empty still means "didn't load". `HomeData.lists` / `goodRecent` have defaults
   so a `home.json` written by an older version still loads.
-- **«Лучшее за 2 года»** (ported from Natapub): the last Home row, under «Популярное». kino.pub
-  `GET items?type=movie&year=Y-1-Y&conditions[]=imdb_rating>=7&sort=views-&perpage=50` (condition
-  and sort UNVERIFIED), up to 6 pages until 40 kept, then filtered again here (`goodRecentFilter`):
-  films only, IMDb ≥ 7, ≥ 1000 IMDb votes (0/missing = unknown, kept), best first by rating then
-  votes, max 40. If page 1 errors with `conditions[]`, it asks again without it. Background lane;
-  log `good recent: …`. Caption year · IMDb, like the other catalogue rows.
+- **«Лучшее за 2 года»** (ported from Natapub; pool/batches/↻ owner 2026-12-12): the last Home row,
+  under «Популярное». **Years** (`goodYears`): January–April the last two full years plus this one
+  (Jan 2027 → 2025–2027), from May last year and this one. **Pool** = every film of those years from
+  kino.pub `GET items?type=movie&year=A-B&conditions[]=imdb_rating>=7&sort=views-&perpage=50`
+  (condition and sort UNVERIFIED), all pages up to a safety stop of 40, filtered again here
+  (`goodRecentFilter`: films only, IMDb ≥ 7, ≥ 1000 votes or unknown, best first by rating then
+  votes, **no cap**). If page 1 errors with `conditions[]` it asks without; a later page failing keeps
+  what was read. Then drops films removed with «Убрать из списка» (`RepoPrefs.goodHidden`, local, for
+  good) and anything watched or started on kino.pub: history (2 pages), unfinished films, local
+  «Начал смотреть»/playback stamps, and one `/watching` per remaining film cached in
+  `cacheDir/good-watch.json` (touched = for good, untouched re-checked after 3 days), 4 at a time.
+  Log: `good recent: A-B pages P, read N, kept K (watched/started W, hidden H), top …`.
+  **Loading**: not part of `home()` (40 pages would hold up every row). `HomeViewModel.refresh()`
+  starts `Repository.refreshGoodPool()` alongside (background lane, at most every 6 h, a failed or
+  empty load keeps the previous pool — R6); it patches `home.json` under the same lock `home()` saves
+  with, and `home()` takes whatever pool is current. **Row**: `goodBatch` shows `RecsState.PER_ROW`
+  (20, like the rec rows) at a time; a ↻ «Другие» card at the end (only when the pool is bigger than
+  one batch) brings the next batch, wrapping to the start, and focus moves to its first card.
+  Long-press = the item menu plus «Убрать из списка» / «Вернуть в список»: the card stays with
+  «УБРАНО» until the next Home load or ↻ (a vanishing focused card strands the remote). A muted hint
+  line under the title: «Просмотренные не показываются · долгое нажатие — убрать из списка».
 - **Recommendations** (`data/Recommender.kt`, `data/api/MoviesRecs.kt`, `AppContainer.recs`): five
   Home rows after the wishlist — «Новинки для вас · Y-3–Y», «Похоже на недавнее», «Смотреть с
   ребёнком», «Вечер вдвоём», «Пересмотреть любимое». **Films only** (owner, 2026-11-07: no series in any row;
@@ -196,10 +214,19 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   cards with one-line captions → ~3.5 rows visible. Cached on disk (`filesDir/home.json`) and shown
   instantly; fresh data replaces it. Back: first to the first card, then a second Back within
   2.5 s exits. Focus returns to the card you left (`HomeViewModel.lastFocusKey`).
+- **kino.pub outage breaker** (`data/api/DownBreaker.kt`, in `KinopubApi.throttled`; owner
+  2026-12-12): after 3 "down" answers in a row (HTTP 5xx, an HTML page instead of JSON, a timeout) no
+  request is sent for 60 s, doubling per failed probe up to 5 min; calls in the pause fail at once
+  with «kino.pub не отвечает…» (foreground ones show it), so Home keeps its cached rows. Any other
+  answer resets (429 keeps its own cooldown). Log `kinopub: down (N× HTTP 502), pausing 60s` /
+  `kinopub: back`.
 - **Self-update** (`system/Updater.kt`, `ui/home/UpdateButton.kt`, `scripts/release.sh`): GitHub
   Releases on public `deetan/denopub`; asset `denopub-<name>-<code>.apk`, newer = higher
   `versionCode` than `BuildConfig.VERSION_CODE`. Checked only from Home (start + each foreground),
-  throttled to 3 h only while nothing is new. Round ↑ left of «Поиск» (full label only when
+  throttled to 3 h only while nothing is new. **«Проверить обновление»** (`CheckUpdateButton`, a round
+  ⟳ always left of «Поиск», label when focused): OK → `Updater.checkNow()` ignores the throttle,
+  spins while busy; newer → the usual ↑ offer appears; none → toast «Обновлений нет · версия X»;
+  error → «Не удалось проверить: …». Round ↑ left of it (full label only when
   focused — a long label covered the hero's episode info). OK → "unknown apps" grant if missing →
   download to `cacheDir/update/denopub-<code>.apk` → `PackageInstaller` session with
   `USER_ACTION_NOT_REQUIRED` + the `UPDATE_PACKAGES_WITHOUT_USER_ACTION` permission = no dialog

@@ -21,7 +21,8 @@ is built around three jobs, in order of how often they come up:
    "similar" titles, skip anything already watched, and show the reason under each card. The
    last card of each row, «↻ Другие», shows other titles for that row; the mix changes every day.
 4. **What's new.** New movies, new serials, popular titles on kino.pub, and «Лучшее за 2 года»
-   (films from last year and this one with IMDb 7+, best first).
+   (every film of the last two years with IMDb 7+ that he hasn't watched, best first, 20 at a time
+   with ↻ for the next batch). A ⟳ button by «Поиск» checks for an app update on demand.
 
 Every other kino.pub bookmark folder (say, a child's list) gets its own row right after the wishlist.
 «Списки…» in the long-press menu — and the wishlist button on a title card, when there is more than

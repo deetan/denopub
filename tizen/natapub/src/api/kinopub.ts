@@ -89,7 +89,7 @@ interface Opts { bg?: boolean; allowErrorBody?: boolean }
 
 function parse<T>(status: number, text: string, path: string, allowErrorBody: boolean): T {
   // An HTML page instead of JSON = kino.pub's web server is down / mid-maintenance.
-  if (text.replace(/^\s+/, '').charAt(0) === '<') throw new ApiError(status, S.notResponding(status));
+  if (text.replace(/^\s+/, '').charAt(0) === '<' || status >= 500) throw new ApiError(status, S.notResponding(status));
   if (status === 429) throw new ApiError(429, S.tooManyRequests);
   if ((status < 200 || status > 299) && !allowErrorBody) throw new ApiError(status, text.substr(0, 300) || 'HTTP ' + status + ' ' + path);
   if (!text) return {} as T;

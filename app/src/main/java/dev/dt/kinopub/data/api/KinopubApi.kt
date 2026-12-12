@@ -197,7 +197,7 @@ class KinopubApi(
             if (code == 401) throw NotAuthorizedException()
             // An HTML page instead of JSON = kino.pub's web server is down or mid-maintenance (seen
             // 2026-11-08: nginx "404 Not Found" on the token refresh). Never show raw HTML.
-            if (text.trimStart().startsWith("<")) throw ApiException(code, "kino.pub не отвечает (HTTP $code), попробуйте позже")
+            if (text.trimStart().startsWith("<") || code in 500..599) throw ApiException(code, "kino.pub не отвечает (HTTP $code), попробуйте позже")
             if (code == 429) throw ApiException(429, "kino.pub: слишком много запросов, попробуйте через минуту")
             if (code !in 200..299 && !allowErrorBody) throw ApiException(code, text.take(300))
             if (T::class == Unit::class) Unit as T else json.decodeFromString<T>(text)
@@ -218,7 +218,8 @@ class KinopubApi(
         repeat(RETRIES_429 + 1) { attempt ->
             val wait = coolUntil - System.currentTimeMillis()
             if (wait > 0) kotlinx.coroutines.delay(wait)
-            val (code, text) = if (bg) bgGate.withPermit { gate.withPermit { call(request) } } else gate.withPermit { call(request) }
+            down.check()
+            val (code, text) = if (bg) bgGate.withPermit { gate.withPermit { guarded(request) } } else gate.withPermit { guarded(request) }
             if (code != 429 || attempt == RETRIES_429) return code to text
             val pause = 3_000L shl attempt // 3, 6, 12 s
             coolUntil = maxOf(coolUntil, System.currentTimeMillis() + pause)
@@ -226,6 +227,24 @@ class KinopubApi(
         }
         error("unreachable")
     }
+
+    /** [call] with the outage breaker: 5xx / HTML / timeout count as "down", other answers reset it. */
+    private fun guarded(request: Request): Pair<Int, String> {
+        down.check() // the pause may have started while this call waited for a permit
+        val r = try {
+            call(request)
+        } catch (e: java.io.InterruptedIOException) { // timeouts (SocketTimeoutException is one)
+            down.onDown("timeout")
+            throw e
+        }
+        when {
+            DownBreaker.isDown(r.first, r.second) -> down.onDown("HTTP ${r.first}")
+            r.first != 429 -> down.onSuccess()
+        }
+        return r
+    }
+
+    private val down = DownBreaker()
 
     private fun call(request: Request): Pair<Int, String> =
         http.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }

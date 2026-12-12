@@ -120,18 +120,41 @@ internal fun resumeEntry(item: Item, info: WatchingInfo, newEpisodes: Int, expli
  */
 /**
  * «Лучшее за 2 года» filter, pure: films (no serials) from [fromYear] on with IMDb ≥ 7 and ≥ 1000
- * votes (0/missing votes = unknown, kept), each id once, best first by rating then votes, max 40.
+ * votes (0/missing votes = unknown, kept), each id once, best first by rating then votes. No cap
+ * (owner, 2026-12-12): this is the whole pool; the row shows [goodBatch] of it at a time.
  */
 internal fun goodRecentFilter(items: List<Item>, fromYear: Int): List<Item> =
     items.distinctBy { it.id }
         .filter { !it.isSerial && (it.imdbRating ?: 0.0) >= GOOD_MIN_IMDB && (it.year ?: 0) >= fromYear }
         .filter { val v = it.imdbVotes ?: 0; v == 0 || v >= GOOD_MIN_VOTES }
         .sortedWith(compareByDescending<Item> { it.imdbRating ?: 0.0 }.thenByDescending { it.imdbVotes ?: 0 })
-        .take(GOOD_MAX)
+
+/**
+ * Years of «Лучшее за 2 года», pure (owner, 2026-12-12): January–April the last two full years plus
+ * this one (Jan 2027 → 2025–2027, the new year has few films yet); from May on last year and this one.
+ */
+internal fun goodYears(nowMs: Long): IntRange {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+    val year = c.get(java.util.Calendar.YEAR)
+    return (if (c.get(java.util.Calendar.MONTH) < java.util.Calendar.MAY) year - 2 else year - 1)..year
+}
+
+/**
+ * One screenful of the «Лучшее за 2 года» pool, pure: batch [index] of [perRow] (the rec rows'
+ * count), wrapping to the start after the last one, which may be short. The ↻ card bumps [index].
+ */
+internal fun goodBatch(pool: List<Item>, index: Int, perRow: Int = RecsState.PER_ROW): List<Item> {
+    if (pool.isEmpty()) return emptyList()
+    val batches = (pool.size + perRow - 1) / perRow
+    val b = Math.floorMod(index, batches)
+    return pool.subList(b * perRow, minOf(pool.size, b * perRow + perRow))
+}
 
 internal const val GOOD_MIN_IMDB = 7.0
 internal const val GOOD_MIN_VOTES = 1000 // a 9.1 from 40 votes is noise
-internal const val GOOD_MAX = 40
+internal const val GOOD_PAGES = 40 // × 50: a safety stop; with conditions[] honoured there are far fewer
+internal const val GOOD_RECHECK_MS = 3 * 86_400_000L // an untouched film's /watching is re-asked after this
+internal const val GOOD_TTL_MS = 6 * 3600_000L // the pool reloads at most this often (6 kino.pub calls)
 
 internal fun <T> homePart(old: List<T>?, loaded: Result<List<T>>, emptyMeansFailed: Boolean = false): List<T> =
     loaded.getOrNull()?.takeIf { !(emptyMeansFailed && it.isEmpty()) } ?: old.orEmpty()
@@ -175,8 +198,38 @@ class Repository(
         val hot = async { part(prev?.hot, emptyMeansFailed = true) { api.hot("movie").items } }
         // Other folders: an empty result is the truth (last item removed), a failure keeps the rows.
         val lists = async { part(prev?.lists) { otherLists() } }
-        val good = async(dev.dt.kinopub.data.api.KinopubApi.Background) { part(prev?.goodRecent, emptyMeansFailed = true) { goodRecent() } }
-        HomeData(cont.await(), wish.await(), fm.await(), fs.await(), hot.await(), lists.await(), good.await()).also(::saveHome)
+        // «Лучшее за 2 года» is not loaded here: six pages would hold up every row. [refreshGoodPool]
+        // loads it alongside; this takes whatever pool is current at save time.
+        val rest = HomeData(cont.await(), wish.await(), fm.await(), fs.await(), hot.await(), lists.await())
+        cacheLock.withLock {
+            rest.copy(goodRecent = goodPool ?: cachedHome()?.goodRecent ?: prev?.goodRecent.orEmpty()).also(::saveHome)
+        }
+    }
+
+    // The «Лучшее за 2 года» pool: loaded apart from home() (see there), shared through this field.
+    @Volatile private var goodPool: List<Item>? = null
+    @Volatile private var goodPoolAt = 0L
+    private val goodLoad = kotlinx.coroutines.sync.Mutex()
+    // home() and refreshGoodPool() both write home.json; one at a time, each from the latest copy.
+    private val cacheLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Loads the «Лучшее за 2 года» pool ([goodRecent]) in the background, at most every 6 h, and
+     * patches it into home.json. A failed or empty load keeps the previous pool (R6). Returns the
+     * current pool.
+     */
+    suspend fun refreshGoodPool(): List<Item> = goodLoad.withLock {
+        goodPool?.let { if (now() - goodPoolAt < GOOD_TTL_MS) return@withLock it }
+        val old = goodPool ?: cachedHome()?.goodRecent
+        val loaded = kotlinx.coroutines.withContext(dev.dt.kinopub.data.api.KinopubApi.Background) {
+            runCatching { goodRecent() }
+        }
+        loaded.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        val pool = homePart(old, loaded, emptyMeansFailed = true)
+        if (loaded.getOrNull()?.isNotEmpty() == true) goodPoolAt = now()
+        goodPool = pool
+        cacheLock.withLock { cachedHome()?.let { saveHome(it.copy(goodRecent = pool)) } }
+        pool
     }
 
     /**
@@ -219,6 +272,7 @@ class Repository(
         // while long-dropped shows must not flood it: only those touched in the last 120 days.
         val midOnly = HashSet<Long>()
         val failed = java.util.concurrent.atomic.AtomicInteger()
+        val failedIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
         val updated = java.util.concurrent.ConcurrentHashMap<Long, Long>()
         serials.await().filter { !it.subscribed }.forEach { if (candidates.putIfAbsent(it.id, listed.getValue(it.id)) == null) midOnly += it.id }
 
@@ -241,17 +295,18 @@ class Repository(
                     (if (stale) null else resumeEntry(item, info, newCounts[item.id] ?: 0, explicit = item.id in started || item.id in played, midEpisodeOnly = item.id in midOnly))
                         ?.copy(isKids = kids[item.id] == true, lastActivityMs = maxOf(recency(item.id), updatedMs))
                         .also { if (it == null) android.util.Log.i("denopub", "continue: dropped ${item.id} ${item.title} (nothing to resume)") }
-                }.onFailure { failed.incrementAndGet(); android.util.Log.w("denopub", "continue: failed ${item.id} ${item.title}: ${it.message?.take(200)}") }
+                }.onFailure { failed.incrementAndGet(); failedIds += item.id; android.util.Log.w("denopub", "continue: failed ${item.id} ${item.title}: ${it.message?.take(200)}") }
                     .getOrNull()
             }
         }.awaitAll().filterNotNull()
-            .sortedByDescending { it.lastActivityMs } // stable: untimed keep candidate order
             .also { list ->
                 // Nothing to show *because* checks failed (dead network after sleep) is a failed
                 // load, not an empty row: Home keeps the previous one (R6).
                 if (list.isEmpty() && failed.get() > 0)
                     throw java.io.IOException("continue: ${failed.get()} of ${candidates.size} checks failed, nothing loaded")
             }
+            .let { list -> list + keptForFailedChecks(failedIds, list) { recency(it) } }
+            .sortedByDescending { it.lastActivityMs } // stable: untimed keep candidate order
             .also { list ->
                 val fmt = java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.ROOT)
                 list.forEach { e ->
@@ -260,6 +315,21 @@ class Repository(
                         "played=${played[e.itemId]?.let { fmt.format(it) }}")
                 }
             }
+    }
+
+    /**
+     * R6, partial failure: kino.pub answered 502 to 37 of 38 /watching checks and the one title left
+     * replaced the whole Continue row. A candidate whose check failed keeps its entry from the cached
+     * Home (its activity refreshed from [recency]); one with no previous entry stays out.
+     */
+    private fun keptForFailedChecks(failedIds: Set<Long>, loaded: List<ContinueEntry>, recency: (Long) -> Long): List<ContinueEntry> {
+        if (failedIds.isEmpty()) return emptyList()
+        val have = loaded.map { it.itemId }.toSet()
+        val kept = cachedHome()?.continueWatching.orEmpty()
+            .filter { it.itemId in failedIds && it.itemId !in have }
+            .map { it.copy(lastActivityMs = maxOf(it.lastActivityMs, recency(it.itemId))) }
+        android.util.Log.i("denopub", "continue: kept ${kept.size} previous entries for failed checks")
+        return kept
     }
 
     /** Titles in [entries] not yet classified as kids/adult. */
@@ -344,17 +414,19 @@ class Repository(
     // ---------- «Лучшее за 2 года» ----------
 
     /**
-     * Films from last year and this one with IMDb ≥ 7, best first ([goodRecentFilter]). Asks kino.pub
-     * to filter (`conditions[]=imdb_rating>=7`, UNVERIFIED) but filters again here; reads up to 6
-     * popular-first pages until 40 are kept. If page 1 is refused with the condition, asks without.
+     * Every film of [goodYears] with IMDb ≥ 7, best first ([goodRecentFilter]): the whole pool. Asks
+     * kino.pub to filter (`conditions[]=imdb_rating>=7`, UNVERIFIED) but filters again here; reads
+     * every popular-first page up to [GOOD_PAGES] (a safety stop, for when the condition is ignored).
+     * If page 1 is refused with the condition, asks without; a later page failing keeps what was read.
      */
     suspend fun goodRecent(): List<Item> {
-        val to = java.util.Calendar.getInstance().apply { timeInMillis = now() }.get(java.util.Calendar.YEAR)
-        val from = to - 1
+        val years = goodYears(now())
+        val from = years.first
+        val to = years.last
         var condition: String? = "imdb_rating>=${GOOD_MIN_IMDB.toInt()}"
         val read = ArrayList<Item>()
         var page = 1
-        while (page <= 6) {
+        while (page <= GOOD_PAGES) {
             val r = try {
                 api.items("movie", "$from-$to", condition, "views-", page, 50)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -365,18 +437,73 @@ class Repository(
                     condition = null
                     continue
                 }
-                throw e
+                if (page == 1) throw e
+                android.util.Log.w("denopub", "good recent: page $page failed (${e.message?.take(120)}), keeping ${page - 1} pages")
+                break
             }
             read += r.items
             val pages = r.pagination?.total?.takeIf { it > 0 } ?: 1
-            if (r.items.isEmpty() || page >= pages || goodRecentFilter(read, from).size >= GOOD_MAX) break
+            if (r.items.isEmpty() || page >= pages) break
             page++
         }
-        return goodRecentFilter(read, from).also { kept ->
-            android.util.Log.i("denopub", "good recent: $from-$to read ${read.size}, kept ${kept.size}" +
+        val good = goodRecentFilter(read, from)
+        val hidden = prefs.goodHidden()
+        val touched = goodTouched(good.filter { it.id !in hidden })
+        return good.filter { it.id !in hidden && it.id !in touched }.also { kept ->
+            android.util.Log.i("denopub", "good recent: $from-$to pages ${minOf(page, GOOD_PAGES)}, read ${read.size}, kept ${kept.size}" +
+                " (watched/started ${good.count { it.id in touched }}, hidden ${good.count { it.id in hidden }})" +
                 (kept.firstOrNull()?.let { ", top ${it.title} ${it.imdbRating}" } ?: ""))
         }
     }
+
+    @kotlinx.serialization.Serializable
+    private data class GoodWatchCache(
+        val touched: Set<Long> = emptySet(),          // watched or started on kino.pub: for good
+        val checked: Map<Long, Long> = emptyMap(),    // id → when /watching said "untouched"
+    )
+    private val goodWatchFile get() = java.io.File(cacheDir, "good-watch.json")
+
+    /**
+     * Which of [films] were watched or started on kino.pub, like the Recommender's `touched`: history
+     * (2 pages), unfinished films and local "Начал смотреть"/playback stamps are cheap; the rest get
+     * one /watching each, cached in good-watch.json (touched for good, untouched re-checked after
+     * [GOOD_RECHECK_MS]), 4 at a time on the caller's (background) lane. A failed check counts as
+     * untouched this time and is retried on the next load.
+     */
+    private suspend fun goodTouched(films: List<Item>): Set<Long> = coroutineScope {
+        val cache = runCatching { cacheJson.decodeFromString(GoodWatchCache.serializer(), goodWatchFile.readText()) }.getOrDefault(GoodWatchCache())
+        val touched = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>().apply { addAll(cache.touched) }
+        runCatching { api.history(1) + api.history(2) }.getOrNull()?.forEach { touched += it.item.id }
+        runCatching { api.watchingMovies() }.getOrNull()?.forEach { touched += it.id }
+        touched += prefs.startedAt().keys
+        touched += prefs.playedAt().keys
+        val checked = java.util.concurrent.ConcurrentHashMap(cache.checked)
+        val t0 = now()
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        films.map { it.id }.filter { it !in touched && t0 - (checked[it] ?: 0L) > GOOD_RECHECK_MS }
+            .map { id ->
+                async {
+                    gate.acquire()
+                    try {
+                        val info = runCatching { api.watching(id) }.getOrNull() ?: return@async
+                        if ((info.videos + info.seasons.flatMap { it.episodes }).any { it.status == 1 || it.time > 0 }) touched += id
+                        else checked[id] = t0
+                    } finally { gate.release() }
+                }
+            }.awaitAll()
+        runCatching {
+            goodWatchFile.writeText(cacheJson.encodeToString(GoodWatchCache.serializer(), GoodWatchCache(touched.toSet(), HashMap(checked))))
+        }
+        touched
+    }
+
+    /** «Убрать из списка» / «Вернуть в список» on a «Лучшее за 2 года» card: local, for good. */
+    suspend fun setGoodHidden(id: Long, hidden: Boolean) {
+        prefs.setGoodHidden(id, hidden)
+        android.util.Log.i("denopub", "good recent: ${if (hidden) "hidden" else "restored"} $id")
+    }
+
+    suspend fun goodHidden(): Set<Long> = prefs.goodHidden()
 
     suspend fun wishlist(): List<WishlistEntry> {
         val items = api.bookmarkItems(wishlistFolder()).items

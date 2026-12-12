@@ -1,3 +1,4 @@
+import { log } from '../log';
 // Device-local state the kino.pub API has no slot for (port of LocalPrefs). localStorage only.
 
 const P = 'natapub.';
@@ -79,6 +80,17 @@ export const prefs = {
       if (s.indexOf(id) < 0) s.push(id);
     });
     write('wishlist_seen', s);
+  },
+
+  /** "Last 2 years' best" films removed with "Remove from list" (for good). */
+  goodHidden(): number[] {
+    return read<number[]>('good_hidden', []);
+  },
+  setGoodHidden(id: number, hidden: boolean): void {
+    const s = prefs.goodHidden().filter((x) => x !== id);
+    if (hidden) s.push(id);
+    write('good_hidden', s);
+    log('good recent: ' + (hidden ? 'hidden ' : 'restored ') + id);
   },
 
   cache<T>(key: string): T | null {

@@ -13,7 +13,20 @@ data class HomeState(
     val loading: Boolean = true,
     val error: String? = null,
     val message: String? = null,   // short confirmation after an action
-)
+    /** «Лучшее за 2 года»: which batch of the pool is on screen (↻ bumps it, wraps). */
+    val goodBatch: Int = 0,
+    /** Films removed with «Убрать из списка» (persisted). Cards removed since the last load / ↻ stay, badged. */
+    val goodHidden: Set<Long> = emptySet(),
+    /** [goodHidden] as of the last Home load / ↻: these are left out of the row. */
+    val goodGone: Set<Long> = emptySet(),
+) {
+    /** The «Лучшее за 2 года» cards on screen now. */
+    val goodShown: List<dev.dt.kinopub.data.api.Item>
+        get() = dev.dt.kinopub.data.goodBatch(data?.goodRecent.orEmpty().filter { it.id !in goodGone }, goodBatch)
+    /** More than one batch: the row ends with ↻. */
+    val goodHasMore: Boolean
+        get() = data?.goodRecent.orEmpty().count { it.id !in goodGone } > dev.dt.kinopub.data.RecsState.PER_ROW
+}
 
 class HomeViewModel(
     private val repo: Repository,
@@ -26,13 +39,54 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeState(data = repo.cachedHome()))
     val state: StateFlow<HomeState> = _state
 
+    init {
+        viewModelScope.launch {
+            val h = runCatching { repo.goodHidden() }.getOrDefault(emptySet())
+            _state.value = _state.value.copy(goodHidden = h, goodGone = h)
+        }
+    }
+
+    /** ↻ at the end of «Лучшее за 2 года»: the next batch; removed cards leave now. */
+    fun nextGoodBatch() {
+        _state.value = _state.value.copy(goodBatch = _state.value.goodBatch + 1, goodGone = _state.value.goodHidden)
+    }
+
+    /** A short toast (e.g. the result of «Проверить обновление»). */
+    fun flash(msg: String) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(message = msg)
+            kotlinx.coroutines.delay(3_000)
+            if (_state.value.message == msg) _state.value = _state.value.copy(message = null)
+        }
+    }
+
+    /** «Убрать из списка» / «Вернуть в список»: the card stays, badged, until the next load / ↻. */
+    fun setGoodHidden(id: Long, hidden: Boolean) {
+        val cur = _state.value.goodHidden
+        _state.value = _state.value.copy(goodHidden = if (hidden) cur + id else cur - id)
+        viewModelScope.launch { runCatching { repo.setGoodHidden(id, hidden) } }
+    }
+
+    private var goodJob: kotlinx.coroutines.Job? = null
+
+    /** The pool loads apart from Home (up to 40 kino.pub pages + watched checks) and lands when ready. */
+    private fun refreshGood() {
+        if (goodJob?.isActive == true) return
+        goodJob = viewModelScope.launch {
+            val pool = runCatching { repo.refreshGoodPool() }.getOrNull() ?: return@launch
+            val d = _state.value.data ?: return@launch
+            if (d.goodRecent != pool) _state.value = _state.value.copy(data = d.copy(goodRecent = pool))
+        }
+    }
+
     /** Called every time Home becomes visible: progress changes after each playback. */
     fun refresh() {
         // Synchronous, so the screen never treats cached data as fresh.
         _state.value = _state.value.copy(loading = true)
+        refreshGood()
         viewModelScope.launch {
             _state.value = runCatching { repo.home() }.fold(
-                { HomeState(it, loading = false) },
+                { s -> _state.value.let { HomeState(s, loading = false, goodBatch = it.goodBatch, goodHidden = it.goodHidden, goodGone = it.goodHidden) } },
                 { _state.value.copy(loading = false, error = it.message) },
             )
             classifyNewTitles()

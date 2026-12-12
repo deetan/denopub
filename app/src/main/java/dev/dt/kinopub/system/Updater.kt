@@ -82,6 +82,33 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
         }
     }
 
+    /**
+     * «Проверить обновление» on Home: checks now, whatever the throttle says. A newer release shows
+     * the usual «Обновление» offer; returns it, or null when this build is the latest.
+     */
+    suspend fun checkNow(): Result<Available?> = withContext(Dispatchers.IO) {
+        when (val s = _state.value) {
+            is State.Idle, is State.Ready -> Unit
+            is State.Downloading -> return@withContext Result.success(s.update)
+            is State.Installing -> return@withContext Result.success(s.update)
+            is State.NeedsPermission -> return@withContext Result.success(s.update)
+            is State.Failed -> return@withContext Result.success(s.update)
+        }
+        runCatching { latest() }
+            .onFailure { Log.w(TAG, "update: manual check failed: $it") }
+            .map { found ->
+                Log.i(TAG, "update: manual check, have ${BuildConfig.VERSION_CODE}, latest ${found?.versionCode ?: "none"}")
+                if (found != null && found.versionCode > BuildConfig.VERSION_CODE) {
+                    _state.value = State.Ready(found)
+                    found
+                } else {
+                    prefs.edit().putLong("checked_at", System.currentTimeMillis()).apply()
+                    _state.value = State.Idle
+                    null
+                }
+            }
+    }
+
     private fun latest(): Available? {
         val req = Request.Builder().url(BuildConfig.UPDATE_URL)
             .header("Accept", "application/vnd.github+json")

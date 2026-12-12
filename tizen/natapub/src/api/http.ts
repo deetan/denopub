@@ -97,19 +97,59 @@ export function setTransport(t: Transport): void {
   transport = t;
 }
 
+// ---------- outage breaker (port of Android's DownBreaker, owner 2026-12-12) ----------
+// After 3 "down" answers in a row (5xx, an HTML page, a timeout) nothing is sent for 60 s (doubling
+// to 5 min): calls fail at once with "kino.pub is not responding", Home keeps its cached rows. After
+// the pause the next call is a probe; any success resets. 429 has its own cooldown above.
+const DOWN_AFTER = 3;
+const FIRST_PAUSE_MS = 60000;
+const MAX_PAUSE_MS = 300000;
+let downFails = 0;
+let pausedUntil = 0;
+let nextPause = FIRST_PAUSE_MS;
+
+function checkDown(): void {
+  const left = pausedUntil - Date.now();
+  if (left > 0) throw new ApiError(503, S.notResponding0 + ', retry in ' + Math.ceil(left / 1000) + ' s');
+}
+
+function onDown(what: string): void {
+  if (Date.now() < pausedUntil) return;
+  downFails++;
+  if (downFails < DOWN_AFTER) return;
+  const pause = nextPause;
+  pausedUntil = Date.now() + pause;
+  nextPause = Math.min(pause * 2, MAX_PAUSE_MS);
+  log('kinopub: down (' + downFails + '× ' + what + '), pausing ' + pause / 1000 + 's');
+}
+
+function onUp(): void {
+  if (downFails >= DOWN_AFTER) log('kinopub: back');
+  downFails = 0;
+  pausedUntil = 0;
+  nextPause = FIRST_PAUSE_MS;
+}
+
 /** Every kino.pub call goes through here. A 429 was not applied, so even toggles are safe to resend. */
 export async function throttled(r: Req): Promise<Resp> {
   const bg = !!r.bg;
   for (let attempt = 0; ; attempt++) {
     const wait = coolUntil - Date.now();
     if (wait > 0) await sleep(wait);
+    checkDown();
     await acquire(bg);
     let res: Resp;
     try {
+      checkDown(); // the pause may have started while this call queued
       res = await transport(r);
+    } catch (e) {
+      if (e instanceof ApiError && e.message === S.notRespondingTimeout) onDown('timeout');
+      throw e;
     } finally {
       release(bg);
     }
+    if (res.status >= 500 || res.text.replace(/^\s+/, '').charAt(0) === '<') onDown('HTTP ' + res.status);
+    else if (res.status !== 429) onUp();
     if (res.status !== 429 || attempt === RETRIES_429) return res;
     const pause = 3000 << attempt; // 3, 6, 12 s
     coolUntil = Math.max(coolUntil, Date.now() + pause);

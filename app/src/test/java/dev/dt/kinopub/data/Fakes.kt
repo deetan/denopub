@@ -37,6 +37,8 @@ class FakeKinopub : KinopubService {
     var catalog: List<Item> = emptyList()
     /** kino.pub rejects `conditions[]` with an error. */
     @Volatile var conditionsRefused = false
+    /** /watching fails for just these ids (kino.pub 502 to most checks). */
+    @Volatile var watchingFailIds: Set<Long> = emptySet()
     val itemsQueries = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     /** Sleeping Chromecast: no network, every call throws. */
@@ -66,7 +68,7 @@ class FakeKinopub : KinopubService {
     override suspend fun watching(id: Long): WatchingInfo {
         net()
         watchingCalls.incrementAndGet()
-        if (watchingFails) throw IOException("timeout")
+        if (watchingFails || id in watchingFailIds) throw IOException("timeout")
         return watchingInfo[id] ?: WatchingInfo(id = id)
     }
     override suspend fun history(page: Int): List<HistoryEntry> { net(); return historyPages[page].orEmpty() }
@@ -105,6 +107,9 @@ class FakePrefs : RepoPrefs {
     override suspend fun saveKidsFlags(flags: Map<Long, Boolean>) { kids.putAll(flags) }
     override suspend fun seenWishlistIds(): Set<Long> = seen.toSet()
     override suspend fun markWishlistSeen(ids: Collection<Long>) { seen.addAll(ids) }
+    val hidden = ConcurrentHashMap.newKeySet<Long>()
+    override suspend fun goodHidden(): Set<Long> = hidden.toSet()
+    override suspend fun setGoodHidden(id: Long, hidden: Boolean) { if (hidden) this.hidden += id else this.hidden -= id }
 }
 
 // ---------- builders ----------

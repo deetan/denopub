@@ -87,6 +87,18 @@ class HomeGuardsTest {
         assertTrue(after.continueWatching.isNotEmpty())
     }
 
+    @Test fun R6_partialFailureKeepsPreviousEntries() = runTest {
+        // kino.pub 502 to 37 of 38 /watching checks: the one title left replaced the whole row.
+        (1L..5L).forEach { api.addMovieInProgress(it, "M$it", updatedMs = NOW_MS - it * DAY_MS) }
+        val before = repo().home()
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), before.continueWatching.map { it.itemId })
+        api.addMovieInProgress(6, "New", updatedMs = NOW_MS) // no previous entry
+        api.watchingFailIds = setOf(2L, 3L, 4L, 5L, 6L)
+        val after = repo().home()
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), after.continueWatching.map { it.itemId }) // R1 order kept, 6 left out
+        assertEquals(before.continueWatching.drop(1), after.continueWatching.drop(1))
+    }
+
     @Test fun R6_freshRowsThatComeBackEmpty_keepThePreviousOnes() = runTest {
         fullHome()
         val before = repo().home()

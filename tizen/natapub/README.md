@@ -133,12 +133,23 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   the last 4 distinct titles in history, films only, IMDb ≥ 6.5, 12 per seed interleaved by rank;
   caption «like X» names the seed. Drops the seeds, history (2 pages) and unfinished films — no
   per-title `/watching` check like Android's. `repo.similarRecent`; log `similar: seeds … -> N`.
-- **"Last 2 years' best"** row (Home, last, under Popular — Nata 2026-12-11; not on Android, Nata 2026-12-01): kino.pub
-  films from last year and this one (computed from today's date, so it moves every January) with IMDb ≥ 7 and ≥ 1000 votes, best rating first, up
-  to 40 (`repo.goodRecent`). Asks `items?type=movie&year=2025-2026&conditions[]=imdb_rating>=7&sort=views-`
-  (the condition is UNVERIFIED) and filters again on the TV, so it is right either way; reads up to
-  6 pages of 50. Log: `good recent: 2025-2026 read N, kept M, top …`. Thresholds at the top of the
-  function (`GOOD_MIN_IMDB`, `GOOD_MIN_VOTES`, `GOOD_MAX`, `goodFromYear`).
+- **"Last 2 years' best"** row (Home, last, under Popular — Nata 2026-12-11; batches/↻ like Android,
+  owner 2026-12-12): **years** January–April the last two full years plus this one, from May last year
+  and this one (`repo.goodYears`). **Pool** = every film of those years with IMDb ≥ 7 and ≥ 1000 votes
+  (or unknown), best first, no cap (`repo.goodRecent`): `items?type=movie&year=A-B&conditions[]=imdb_rating>=7&sort=views-`
+  (condition UNVERIFIED, filtered again on the TV), all pages up to 40. Drops films removed with
+  "Remove from list" (`prefs.goodHidden`, localStorage, for good) and anything in history (2 pages),
+  unfinished films or local stamps (no per-film `/watching`, as in similarRecent). Loaded apart from
+  `home()` by `repo.refreshGoodPool()` (at most every 6 h, failure keeps the old pool, patched into the
+  cached Home). The row shows 20 at a time (`goodBatch`, Android's rec-row count) and ends with a ↻
+  `MoreCard` (next batch, wraps, focus to its first card). Long-press: "Remove from list" / "Back to
+  list" — the card stays with REMOVED until the next load or ↻. Muted hint under the title. Log:
+  `good recent: A-B pages P, read N, kept K (watched/started W, hidden H), top …`.
+- Continue keeps the cached entry of a title whose `/watching` check failed when others loaded
+  (R6 partial failure; log `continue: kept N previous entries for failed checks`).
+- **kino.pub outage breaker** (`api/http.ts`, port of Android's `DownBreaker`): 3 "down" answers in
+  a row (5xx, HTML, timeout) → no calls for 60 s (doubling to 5 min); calls fail at once with "kino.pub
+  is not responding"; any answer resets. Log `kinopub: down …` / `kinopub: back`.
 - Long-press menus on Home (Continue and poster cards), writing to kino.pub.
 - Search (`src/ui/Search.tsx`, Android `ui/search`): the Search button top-right of Home (↑ from
   the first row, ↓/Back returns to the cards). A plain `<input>`; DOM focus opens the Tizen
@@ -252,7 +263,7 @@ same log sink).
 
 - Out of scope: Sport row (and its live preview), Android's recommendation rows (the owner's movies service), IMDb (rating, English plot,
   trailers, "More like this" — IMDb answers 403 to the TV), kino.pub trailers, skip intro/credits,
-  self-update.
+  self-update (and so Android's «Проверить обновление» button: Natapub is installed by hand).
 - Paintings: no CSS blur (far too slow here) — the backdrop is a 32×18 canvas copy of the painting
   stretched over the screen. The story's room is reserved from the first second (it fades in at
   4 s instead of expanding the caption, an animation of height). After ↑ ↓ the drift is re-aimed

@@ -14,20 +14,25 @@ import { exitApp } from '../platform';
 import { publish as publishPreview } from '../preview';
 import type { Nav } from './App';
 import {
-  ActionMenu, Badge, ContinueCard, FixedRow, Img, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll,
+  ActionMenu, Badge, ContinueCard, FixedRow, Img, MoreCard, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll,
 } from './common';
 import type { MenuAction } from './common';
 
-type Card = { kind: 'c'; e: ContinueEntry } | { kind: 'p'; item: Item; isNew?: boolean; wish?: boolean; because?: string; list?: { id: number; title: string } };
+type Card = { kind: 'c'; e: ContinueEntry }
+  | { kind: 'p'; item: Item; isNew?: boolean; wish?: boolean; because?: string; list?: { id: number; title: string }; good?: boolean }
+  | { kind: 'more' }; // ↻ at the end of "Last 2 years' best": the next batch
 
-interface Row { key: string; label: string; continue: boolean; cards: Card[]; badge?: string | null }
+interface Row { key: string; label: string; continue: boolean; cards: Card[]; badge?: string | null; hint?: string }
+
+/** "Last 2 years' best": which batch is on screen, and the films removed as of the last load / ↻. */
+const good = { batch: 0, gone: null as number[] | null };
 
 const CW = 160; // continue card width (dp)
 const PW = 150; // poster width
 const GAP = 16; // K.cardGap
 
 function cardId(c: Card): number {
-  return c.kind === 'c' ? c.e.itemId : c.item.id;
+  return c.kind === 'c' ? c.e.itemId : c.kind === 'more' ? -1 : c.item.id;
 }
 
 function rowsOf(d: HomeData): Row[] {
@@ -57,7 +62,14 @@ function rowsOf(d: HomeData): Row[] {
   posters('fm', S.rowNewMovies, d.freshMovies);
   posters('fs', S.rowNewSeries, d.freshSerials);
   posters('hot', S.rowPopular, d.hot);
-  posters('good', S.rowGoodRecent, d.goodRecent || []);
+  if (good.gone == null) good.gone = prefs.goodHidden();
+  const gone = good.gone;
+  const pool = (d.goodRecent || []).filter((it) => gone.indexOf(it.id) < 0);
+  if (pool.length) {
+    const cards: Card[] = repo.goodBatch(pool, good.batch).map((item) => ({ kind: 'p', item, good: true } as Card));
+    if (pool.length > repo.GOOD_PER_ROW) cards.push({ kind: 'more' });
+    rows.push({ key: 'good', label: S.rowGoodRecent, continue: false, cards, hint: S.goodHint });
+  }
   return rows;
 }
 
@@ -121,6 +133,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const exitTimer = useRef(0);
   const dwell = useRef<{ id: number; t: number } | null>(null);
   const loading = useRef(false);
+  const [, setHiddenTick] = useState(0); // re-render after "Remove from list" / ↻
 
   const rows = data ? rowsOf(data) : [];
 
@@ -140,7 +153,10 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
     const t0 = Date.now();
     try {
       const d = await repo.home();
+      good.gone = prefs.goodHidden(); // removed cards leave on a Home load
       setData(d);
+      // The pool loads apart (many kino.pub pages) and lands when ready.
+      repo.refreshGoodPool().then((pool) => setData((cur) => (cur && cur.goodRecent !== pool ? Object.assign({}, cur, { goodRecent: pool }) : cur)));
       setError(null);
       log('home: loaded in', Date.now() - t0, 'ms;', d.continueWatching.length, 'continue,', d.wishlist.length, 'wishlist');
       publishPreview(d);
@@ -260,6 +276,38 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
     });
   }
 
+  /** ↻: the next batch (wraps); films removed since the last load leave now; focus to its first card. */
+  function nextGoodBatch() {
+    good.batch++;
+    good.gone = prefs.goodHidden();
+    if (!data) return;
+    const row = rowsOf(data).filter((r) => r.key === 'good')[0];
+    rowOffsets['home:good'] = 0;
+    colMemory.good = 0;
+    userMoved.current = true;
+    setFocus(row ? { row: 'good', id: cardId(row.cards[0]) } : null);
+    setHiddenTick((n) => n + 1);
+  }
+
+  /** "Last 2 years' best": the item menu plus "Remove from list" (local, for good) / "Back to list". */
+  function goodMenu(item: Item) {
+    const id = item.id;
+    const hidden = prefs.goodHidden().indexOf(id) >= 0;
+    setMenu({
+      title: displayTitle(item.title),
+      actions: [
+        { label: S.openCard, run: () => nav.open(id) },
+        hidden
+          ? { label: S.goodRestore, run: () => { prefs.setGoodHidden(id, false); setHiddenTick((n) => n + 1); } }
+          : { label: S.goodRemove, hint: S.goodRemoveHint, run: () => { prefs.setGoodHidden(id, true); setHiddenTick((n) => n + 1); } },
+        { label: S.addToWishlist, run: () => setWishlisted(id, true) },
+        { label: S.lists, run: () => listsMenu(id, displayTitle(item.title)) },
+        { label: S.startedWatching, hint: S.startedWatchingHint, run: () => setWatching(id) },
+        { label: S.markWatched, run: () => setItemWatched(id) },
+      ],
+    });
+  }
+
   function continueMenu(e: ContinueEntry) {
     const ep = repo.episodeLabel(e);
     const actions: MenuAction[] = [{ label: S.openCard, run: () => nav.open(e.itemId) }];
@@ -301,9 +349,12 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
     }
     const handled = press.handle(e, fCard, (c) => {
       if (c.kind === 'c') nav.play(c.e.target);
+      else if (c.kind === 'more') nextGoodBatch();
       else nav.open(c.item.id);
     }, (c) => {
       if (c.kind === 'c') continueMenu(c.e);
+      else if (c.kind === 'more') return;
+      else if (c.good) goodMenu(c.item);
       else itemMenu(c.item, !!c.wish, c.list);
     });
     if (handled || !e.down) return true;
@@ -357,6 +408,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
         />
       );
     }
+    if (c.kind === 'more') return <MoreCard focused={focused} width={PW} />;
     const it = c.item;
     const subtitle = row.key === 'w' || c.list
       ? (it.year ? String(it.year) : null)
@@ -365,7 +417,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
     return (
       <PosterCard
         title={displayTitle(it.title)} image={it.posters ? it.posters.medium : null} subtitle={subtitle}
-        badge={c.isNew ? S.newBadge : null} serial={isSerial(it)} focused={focused} width={PW}
+        badge={c.isNew ? S.newBadge : c.good && prefs.goodHidden().indexOf(it.id) >= 0 ? S.removedBadge : null} serial={isSerial(it)} focused={focused} width={PW}
       />
     );
   };
@@ -394,6 +446,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
               <span class="t-headline">{r.label}</span>
               {r.badge ? <Badge text={r.badge} /> : null}
             </div>
+            {r.hint ? <div class="t-label muted ell row-hint">{r.hint}</div> : null}
             <FixedRow id={'home:' + r.key} items={r.cards} width={PW} gap={GAP} focus={!onSearch && fRow === r ? fCol : null} render={renderCard(r)} />
           </div>
         ))}

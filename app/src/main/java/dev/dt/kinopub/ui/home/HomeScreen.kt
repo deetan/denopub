@@ -165,6 +165,21 @@ fun HomeScreen(
         )
     }
 
+    /** «Лучшее за 2 года»: the usual item menu plus «Убрать из списка» (local, for good) / «Вернуть». */
+    fun goodMenu(item: Item) {
+        val name = splitTitle(item.title).first
+        val hidden = item.id in state.goodHidden
+        menu = name to listOfNotNull(
+            MenuAction("Открыть карточку") { onOpen(item.id) },
+            if (hidden) MenuAction("Вернуть в список") { vm.setGoodHidden(item.id, false) }
+            else MenuAction("Убрать из списка", "больше не показывать здесь") { vm.setGoodHidden(item.id, true) },
+            MenuAction("Добавить в вишлист") { vm.setWishlisted(item.id, true) },
+            MenuAction("Списки…") { listsMenu(item.id, name) },
+            MenuAction("Начал смотреть", "добавить в «Продолжить»") { vm.setWatching(item.id) },
+            MenuAction("Отметить просмотренным") { watchedThenRate(item.id) },
+        )
+    }
+
     /**
      * [my] = his IMDb rating once read ([known]); the menu opens at once and the rating line fills
      * in when IMDb answers. Recommendations include films he saw elsewhere and never rated.
@@ -449,7 +464,46 @@ fun HomeScreen(
         posterRow("Новые фильмы", data.freshMovies, onOpen, onMenu, track)
         posterRow("Новые сериалы", data.freshSerials, onOpen, onMenu, track)
         posterRow("Популярное", data.hot, onOpen, onMenu, track)
-        posterRow("Лучшее за 2 года", data.goodRecent, onOpen, onMenu, track)
+        // «Лучшее за 2 года»: the whole pool, shown a rec row's count at a time; ↻ at the end brings
+        // the next batch (wrapping) and focus moves to its first card, as in the rec rows.
+        val good = state.goodShown
+        if (good.isNotEmpty()) item("Лучшее за 2 года") {
+            val rowState = rememberLazyListState()
+            val firstCard = remember { FocusRequester() }
+            var focusFirst by remember { mutableStateOf(false) }
+            LaunchedEffect(state.goodBatch) {
+                if (!focusFirst) return@LaunchedEffect
+                rowState.scrollToItem(0)
+                focusFirst = false
+                repeat(20) { if (runCatching { firstCard.requestFocus() }.isSuccess) return@LaunchedEffect; kotlinx.coroutines.delay(50) }
+            }
+            Section("Лучшее за 2 года", hint = "Просмотренные не показываются · долгое нажатие — убрать из списка") {
+                LazyRow(
+                    state = rowState,
+                    contentPadding = PaddingValues(horizontal = K.screenPadH),
+                    horizontalArrangement = Arrangement.spacedBy(K.cardGap),
+                ) {
+                    itemsIndexed(good, key = { _, it -> it.id }) { idx, it ->
+                        PosterCard(
+                            title = splitTitle(it.title).first,
+                            image = it.posters?.medium,
+                            subtitle = listOfNotNull(it.year?.toString(), it.imdbRating?.let { r -> "IMDb %.1f".format(r) }).joinToString(" · "),
+                            badge = if (it.id in state.goodHidden) "УБРАНО" else null,
+                            onClick = { onOpen(it.id) },
+                            onLongClick = { goodMenu(it) },
+                            modifier = Modifier.track("Лучшее за 2 года:${it.id}")
+                                .then(if (idx == 0) Modifier.focusRequester(firstCard) else Modifier),
+                        )
+                    }
+                    if (state.goodHasMore) item(key = "more") {
+                        dev.dt.kinopub.ui.common.MoreCard(busy = false) {
+                            focusFirst = true
+                            vm.nextGoodBatch()
+                        }
+                    }
+                }
+            }
+        }
     }
         // Always-visible search entry, top-right; ↑ from the first row reaches it. A newer
         // release adds «Обновление» to its left (ui/home/UpdateButton.kt).
@@ -464,16 +518,17 @@ fun HomeScreen(
                 runCatching { firstFocus.requestFocus() }.isSuccess else false
         }
         UpdateButton(c.updater, backToCards)
-        OutlinedButton(
-            onClick = onSearch,
-            modifier = backToCards
-                // ← from search: to the update button when it's shown, else back to the cards.
-                .onPreviewKeyEvent {
-                    if (it.type != KeyEventType.KeyDown || it.key != Key.DirectionLeft) return@onPreviewKeyEvent false
-                    if (c.updater.state.value !is dev.dt.kinopub.system.Updater.State.Idle) false
-                    else runCatching { firstFocus.requestFocus() }.isSuccess
-                },
-        ) { Text("Поиск") }
+        // «Проверить обновление» (⟳), always shown; ← from it: to «Обновление» when that is shown,
+        // else back to the cards (nothing focusable to its left).
+        CheckUpdateButton(
+            c.updater, vm::flash,
+            backToCards.onPreviewKeyEvent {
+                if (it.type != KeyEventType.KeyDown || it.key != Key.DirectionLeft) return@onPreviewKeyEvent false
+                if (c.updater.state.value !is dev.dt.kinopub.system.Updater.State.Idle) false
+                else runCatching { firstFocus.requestFocus() }.isSuccess
+            },
+        )
+        OutlinedButton(onClick = onSearch, modifier = backToCards) { Text("Поиск") }
         // The paintings show (same as the screensaver, ui/art/ArtShow.kt) on demand.
         val ctx = androidx.compose.ui.platform.LocalContext.current
         OutlinedButton(
@@ -534,17 +589,26 @@ private fun Section(
     title: String,
     badge: String? = null,
     action: (@Composable () -> Unit)? = null,
+    hint: String? = null, // one muted line under the title
     content: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            Modifier.padding(horizontal = K.screenPadH),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = K.text)
-            badge?.let { Badge(it) }
-            action?.invoke()
+        Column {
+            Row(
+                Modifier.padding(horizontal = K.screenPadH),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = K.text)
+                badge?.let { Badge(it) }
+                action?.invoke()
+            }
+            hint?.let {
+                Text(
+                    it, style = MaterialTheme.typography.labelSmall, color = K.muted, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = K.screenPadH).padding(top = 2.dp),
+                )
+            }
         }
         content()
     }

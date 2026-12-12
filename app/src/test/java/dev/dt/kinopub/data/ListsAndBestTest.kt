@@ -109,16 +109,22 @@ class ListsAndBestTest {
             film(8, 2025, 8.5, 9000, type = "serial"), film(9, 2025, 7.5, 9000), film(1, 2025, 7.5, 5000),
         )
         assertEquals(listOf(2L, 9L, 1L, 6L, 7L), goodRecentFilter(xs, 2024).map { it.id })
-        assertEquals(GOOD_MAX, goodRecentFilter((1L..60L).map { film(it, 2025, 8.0, 2000) }, 2024).size)
+        // No cap (owner, 2026-12-12): every qualifying film is in the pool.
+        assertEquals(260, goodRecentFilter((1L..260L).map { film(it, 2025, 8.0, 2000) }, 2024).size)
     }
 
-    @Test fun goodRecent_queriesAndPages() = runTest {
-        api.catalog = (1L..120L).map { film(it, 2025, if (it % 2 == 0L) 7.2 else 6.0, 2000) }
+    @Test fun goodRecent_readsEveryPage_noCap() = runTest {
+        api.catalog = (1L..520L).map { film(it, 2025, if (it % 2 == 0L) 7.2 else 6.0, 2000) }
         val got = repo().goodRecent()
-        assertEquals(40, got.size)
+        assertEquals(260, got.size)
         assertEquals("type=movie year=2024-2025 cond=imdb_rating>=7 sort=views- page=1 perpage=50", api.itemsQueries.first())
-        assertEquals(2, api.itemsQueries.size) // 25 kept from page 1, 40 after page 2
-        assertEquals(40, repo().home().goodRecent.size)
+        assertEquals(11, api.itemsQueries.size) // all 11 pages, not "until 40"
+    }
+
+    @Test fun goodRecent_safetyStopAt40Pages() = runTest {
+        api.catalog = (1L..2500L).map { film(it, 2025, 7.5, 2000) }
+        repo().goodRecent()
+        assertEquals(GOOD_PAGES, api.itemsQueries.size)
     }
 
     @Test fun goodRecent_conditionsRefused_retriesWithout() = runTest {

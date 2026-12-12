@@ -8,6 +8,11 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   `KinopubApi.Background` (Continue checks, `classifyKids`, `Recommender.build`) share only 2 of them,
   and a 429 sets a shared cooldown (3/6/12 s) and is retried. Log: `kino.pub 429 on …`.
 
+- **kino.pub 502 storm** (2026-12-12): kino.pub answered 502 to 37 of 38 `/watching` checks; the one
+  title that loaded replaced the whole Continue row (R6 only covered "all failed"). Now failed titles
+  keep their cached entry, and `DownBreaker` stops calling kino.pub for 60 s–5 min after 3 "down"
+  answers in a row. Log: `continue: kept N previous entries…`, `kinopub: down …` / `kinopub: back`.
+
 - **A sleeping Chromecast has no network.** An install/launch while it slept made every Home call
   fail, Home saved that empty result over `home.json`, and after wake-up only the Sport row was
   left (focus stranded on «Поиск»). Now `Repository.home()` keeps a part's previous content when

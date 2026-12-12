@@ -106,13 +106,54 @@ export async function home(): Promise<HomeData> {
     part(prev ? prev.freshMovies : undefined, () => kp.fresh('movie').then((x) => x.items || []), 'fresh movies'),
     part(prev ? prev.freshSerials : undefined, () => kp.fresh('serial').then((x) => x.items || []), 'fresh serials'),
     part(prev ? prev.hot : undefined, () => kp.hot('movie').then((x) => x.items || []), 'hot'),
-    part(prev ? prev.goodRecent : undefined, () => goodRecent(), 'good recent'),
   ]);
   const sim = await simP;
   const lists = await listsP;
-  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: r[5], similar: sim, lists };
+  // "Last 2 years' best" loads apart (refreshGoodPool): up to 40 pages must not hold up the rows.
+  const latest = cachedHome();
+  const good = goodPool || (latest && latest.goodRecent) || (prev && prev.goodRecent) || [];
+  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: good, similar: sim, lists };
   prefs.saveCache('home', slimHome(d));
   return d;
+}
+
+let goodPool: Item[] | null = null;
+let goodPoolAt = 0;
+let goodLoading: Promise<Item[]> | null = null;
+const GOOD_TTL_MS = 6 * 3600 * 1000;
+
+/**
+ * Loads the "Last 2 years' best" pool in the background (at most every 6 h) and patches it into the
+ * cached Home. A failed or empty load keeps the previous pool (R6). Resolves to the current pool.
+ */
+export function refreshGoodPool(): Promise<Item[]> {
+  if (goodPool && Date.now() - goodPoolAt < GOOD_TTL_MS) return Promise.resolve(goodPool);
+  if (goodLoading) return goodLoading;
+  const c = cachedHome();
+  const old = goodPool || (c && c.goodRecent) || [];
+  goodLoading = goodRecent().then((pool) => {
+    if (!pool.length) return old;
+    goodPool = pool;
+    goodPoolAt = Date.now();
+    const cur = cachedHome();
+    if (cur) prefs.saveCache('home', slimHome(Object.assign({}, cur, { goodRecent: pool })));
+    return pool;
+  }, (e) => {
+    log('good recent: failed', (e as Error).message);
+    return old;
+  }).then((p) => {
+    goodLoading = null;
+    return p;
+  });
+  return goodLoading;
+}
+
+/** One screenful of the pool: batch [index] of [perRow], wrapping; the last one may be short. */
+export function goodBatch(pool: Item[], index: number, perRow = GOOD_PER_ROW): Item[] {
+  if (!pool.length) return [];
+  const batches = Math.ceil(pool.length / perRow);
+  const b = ((index % batches) + batches) % batches;
+  return pool.slice(b * perRow, b * perRow + perRow);
 }
 
 /** Cached Home without the heavy item fields (localStorage is small). */
@@ -137,24 +178,33 @@ function slimHome(d: HomeData): HomeData {
 
 const GOOD_MIN_IMDB = 7;
 const GOOD_MIN_VOTES = 1000; // a 9.1 from 40 votes is noise
-const GOOD_MAX = 40;
-
-/** First year of the "IMDb 7+" row: last year and this one ("films from the past 2 years"). */
-const goodFromYear = (): number => new Date().getFullYear() - 1;
+const GOOD_PAGES = 40; // × 50: a safety stop; with conditions[] honoured there are far fewer
+/** Cards on screen at once: Android's recommendation rows show 20. */
+export const GOOD_PER_ROW = 20;
 
 /**
- * Films from last year and this one with IMDb ≥ 7, best first. Asks kino.pub to filter
- * (`conditions[]=imdb_rating>=7`, UNVERIFIED) but filters again here, so the row is right even
- * if kino.pub ignores or rejects the condition; reads popular-first pages until 40 are found.
+ * Years of the row (owner, 2026-12-12): January–April the last two full years plus this one (the new
+ * year has few films yet), from May on last year and this one.
+ */
+export function goodYears(now: Date = new Date()): { from: number; to: number } {
+  const y = now.getFullYear();
+  return { from: now.getMonth() < 4 ? y - 2 : y - 1, to: y };
+}
+
+/**
+ * Every film of goodYears() with IMDb ≥ 7, best first — the whole pool, no cap. Asks kino.pub to
+ * filter (`conditions[]=imdb_rating>=7`, UNVERIFIED) but filters again here; reads every page up
+ * to GOOD_PAGES. Drops films removed with "Remove from list" and anything watched or started
+ * (history 2 pages + unfinished films + local stamps, as similarRecent does).
  */
 export async function goodRecent(): Promise<Item[]> {
-  const from = goodFromYear();
-  const to = new Date().getFullYear();
+  const { from, to } = goodYears();
   const q = { type: 'movie', year: from + '-' + to, 'conditions[]': 'imdb_rating>=' + GOOD_MIN_IMDB, sort: 'views-', perpage: 50 } as Record<string, string | number | undefined>;
   const kept: Item[] = [];
   const seen: Record<number, boolean> = {};
   let read = 0;
-  for (let page = 1; page <= 6 && kept.length < GOOD_MAX; page++) {
+  let pagesRead = 0;
+  for (let page = 1; page <= GOOD_PAGES; page++) {
     let r;
     try {
       r = await kp.items(Object.assign({}, q, { page }), true);
@@ -165,8 +215,11 @@ export async function goodRecent(): Promise<Item[]> {
         page = 0;
         continue;
       }
-      throw e;
+      if (page === 1) throw e;
+      log('good recent: page', page, 'failed (' + (e as Error).message + '), keeping what was read');
+      break;
     }
+    pagesRead = page;
     const items = r.items || [];
     read += items.length;
     items.forEach((it) => {
@@ -179,8 +232,21 @@ export async function goodRecent(): Promise<Item[]> {
     if (!items.length || page >= pages) break;
   }
   kept.sort((a, b) => (b.imdb_rating || 0) - (a.imdb_rating || 0) || (b.imdb_votes || 0) - (a.imdb_votes || 0));
-  log('good recent: ' + from + '-' + to + ' read ' + read + ', kept ' + kept.length + (kept.length ? ', top ' + kept[0].title + ' ' + kept[0].imdb_rating : ''));
-  return kept.slice(0, GOOD_MAX);
+  const hidden = prefs.goodHidden();
+  const [h1, h2, unfinished] = await Promise.all([
+    kp.history(1).catch(() => [] as HistoryEntry[]),
+    kp.history(2).catch(() => [] as HistoryEntry[]),
+    kp.watchingMovies().catch(() => []),
+  ]);
+  const touched: Record<number, boolean> = {};
+  h1.concat(h2).forEach((h) => (touched[h.item.id] = true));
+  unfinished.forEach((m) => (touched[m.id] = true));
+  Object.keys(prefs.startedAt()).concat(Object.keys(prefs.playedAt())).forEach((k) => (touched[+k] = true));
+  const out = kept.filter((it) => hidden.indexOf(it.id) < 0 && !touched[it.id]);
+  log('good recent: ' + from + '-' + to + ' pages ' + pagesRead + ', read ' + read + ', kept ' + out.length +
+    ' (watched/started ' + kept.filter((it) => touched[it.id]).length + ', hidden ' + kept.filter((it) => hidden.indexOf(it.id) >= 0).length + ')' +
+    (out.length ? ', top ' + out[0].title + ' ' + out[0].imdb_rating : ''));
+  return out;
 }
 
 const SIMILAR_SEEDS = 4;
@@ -294,6 +360,7 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
   log('continue:', order.length, 'candidates:', order.map((id) => id + ':' + candidates[id].title.substr(0, 16)).join(', '));
 
   const updated: Record<number, number> = {};
+  const failedIds: number[] = [];
   const results = await Promise.all(order.slice(0, limit).map(async (id) => {
     const item = candidates[id];
     try {
@@ -312,10 +379,23 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
       return e;
     } catch (err) {
       log('continue: failed', id, item.title, (err as Error).message.substr(0, 200));
+      failedIds.push(id);
       return null;
     }
   }));
   const list = results.filter((e): e is ContinueEntry => e != null);
+  // R6, partial failure (kino.pub 502 to 37 of 38 checks once left one title on the row): a title
+  // whose check failed keeps its entry from the cached Home; none at all loaded = empty, and home()
+  // keeps the whole previous row.
+  if (list.length && failedIds.length) {
+    const have: Record<number, boolean> = {};
+    list.forEach((e) => (have[e.itemId] = true));
+    const prev = cachedHome();
+    const kept = (prev ? prev.continueWatching : []).filter((e) => failedIds.indexOf(e.itemId) >= 0 && !have[e.itemId])
+      .map((e) => Object.assign({}, e, { lastActivityMs: Math.max(e.lastActivityMs || 0, recency(e.itemId)) }));
+    log('continue: kept', kept.length, 'previous entries for failed checks');
+    kept.forEach((e) => list.push(e));
+  }
   // Stable sort, newest first; untimed keep candidate order.
   const idx: Record<number, number> = {};
   list.forEach((e, i) => (idx[e.itemId] = i));

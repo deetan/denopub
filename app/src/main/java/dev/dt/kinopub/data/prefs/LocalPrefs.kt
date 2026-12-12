@@ -39,12 +39,16 @@ interface RepoPrefs {
     suspend fun saveKidsFlags(flags: Map<Long, Boolean>)
     suspend fun seenWishlistIds(): Set<Long>
     suspend fun markWishlistSeen(ids: Collection<Long>)
+    /** «Лучшее за 2 года» films removed with «Убрать из списка». */
+    suspend fun goodHidden(): Set<Long>
+    suspend fun setGoodHidden(id: Long, hidden: Boolean)
 }
 
 /** Device-local state that has no home in the kinopub API. */
 class LocalPrefs(private val context: Context) : RepoPrefs {
     private val json = Json { ignoreUnknownKeys = true }
     private val kSeenWishlist = stringSetPreferencesKey("wishlist_seen")
+    private val kGoodHidden = stringSetPreferencesKey("good_hidden")
     private val kDefaultTracks = stringPreferencesKey("tracks_default")
     private fun kTracks(itemId: Long) = stringPreferencesKey("tracks_$itemId")
 
@@ -136,6 +140,16 @@ class LocalPrefs(private val context: Context) : RepoPrefs {
     override suspend fun markWishlistSeen(ids: Collection<Long>) {
         context.localStore.edit { p ->
             p[kSeenWishlist] = p[kSeenWishlist].orEmpty() + ids.map { it.toString() }
+        }
+    }
+
+    override suspend fun goodHidden(): Set<Long> =
+        context.localStore.data.first()[kGoodHidden].orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+
+    override suspend fun setGoodHidden(id: Long, hidden: Boolean) {
+        context.localStore.edit { p ->
+            val cur = p[kGoodHidden].orEmpty()
+            p[kGoodHidden] = if (hidden) cur + id.toString() else cur - id.toString()
         }
     }
 }
