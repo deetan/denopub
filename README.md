@@ -266,4 +266,6 @@ ported. Setup and signing: [`tizen/README.md`](tizen/README.md); the app:
 
 ## License
 
-© dt. Personal project; public for reference, no license granted.
+Open source under the [MIT License](LICENSE), © 2026 Denis Tanaev. Pull requests welcome.
+
+The license covers this repo's code and docs. Posters, stills and paintings shown in screenshots or loaded at runtime belong to their owners; denopub is not affiliated with kino.pub.
