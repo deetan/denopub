@@ -14,7 +14,7 @@ import { exitApp } from '../platform';
 import { publish as publishPreview } from '../preview';
 import type { Nav } from './App';
 import {
-  ActionMenu, Badge, ContinueCard, FixedRow, Img, MoreCard, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll,
+  ActionMenu, Badge, ContinueCard, FixedRow, MoreCard, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll,
 } from './common';
 import type { MenuAction } from './common';
 
@@ -86,8 +86,6 @@ function Hero({ e }: { e: ContinueEntry }) {
   const ep = repo.episodeLabel(e);
   return (
     <div class="hero">
-      <Img src={e.poster} />
-      <div class="shade" />
       <div class="content">
         <div style={{ width: '420px', flex: 'none', marginRight: '32px' }}>
           <div class="t-headline ell">{ru}</div>
@@ -108,6 +106,32 @@ function Hero({ e }: { e: ContinueEntry }) {
           <div style={{ marginTop: '4px' }}><ProgressLine progress={repo.progressOf(e)} width={260} height={3} /></div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Full-screen art of the focused Continue title behind all of Home (HomeBackdrop in HomeScreen.kt):
+ * waits a 300 ms dwell, then the new image fades in over the old one once loaded (two <img> only
+ * during the fade). No blur — far too slow on this TV; the fade is a CSS gradient (.home-bg .scrim).
+ */
+function Backdrop({ url }: { url: string | null }) {
+  const [cur, setCur] = useState<string | null>(url);
+  const [prev, setPrev] = useState<string | null>(null);
+  useEffect(() => {
+    if (url === cur) return;
+    const t = window.setTimeout(() => { setPrev(cur); setCur(url); }, 300);
+    return () => clearTimeout(t);
+  }, [url]);
+  const loaded = (ev: Event) => {
+    (ev.currentTarget as HTMLImageElement).className = 'bg-img in';
+    window.setTimeout(() => setPrev(null), 500);
+  };
+  return (
+    <div class="home-bg">
+      {prev ? <img key={'p' + prev} class="bg-img in" src={prev} /> : null}
+      {cur ? <img key={'c' + cur} class="bg-img" src={cur} onLoad={loaded} /> : null}
+      <div class="scrim" />
     </div>
   );
 }
@@ -424,6 +448,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
 
   return (
     <div class="screen">
+      <Backdrop url={contRows.length && heroEntry ? heroEntry.poster || null : null} />
       <div class="home-top">
         <div class={'btn outline' + (top === 'search' ? ' f' : '')}>{S.search}</div>
         <div class={'btn outline home-art' + (top === 'art' ? ' f' : '')}>{S.screensaver}</div>

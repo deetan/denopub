@@ -272,3 +272,10 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 ## 2026-12-12 — Home: focused title's art as a full-screen faded backdrop (both apps)
 - Owner: "сделай так, чтобы она показывалась … на весь экран, то есть подложкой, но с небольшим фейдом. То
   есть вверху она на 100% … а внизу она фейдилась в 0."
+
+## 2026-12-12 — Full-screen Home backdrop; retries before the outage breaker
+- Owner (via coordinator): the focused title's art fills all of Home with a vertical fade to the
+  background, crossfade on focus change, no blur (Chromecast/Tizen performance); both apps.
+- Continue vanished for an hour: kino.watch 502s ~1 in 3 calls, 3 raw 502s tripped the breaker
+  mid-Continue. Now GETs retry (1 s, 3 s) and the breaker counts calls failed after retries;
+  POSTs are not retried (a 502 may hide an applied toggle — R9). Both apps.

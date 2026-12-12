@@ -214,6 +214,13 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   cards with one-line captions → ~3.5 rows visible. Cached on disk (`filesDir/home.json`) and shown
   instantly; fresh data replaces it. Back: first to the first card, then a second Back within
   2.5 s exits. Focus returns to the card you left (`HomeViewModel.lastFocusKey`).
+- **Home backdrop** (`HomeBackdrop`, owner 2026-12-12): the focused Continue title's art (the same
+  `poster` URL the cards use) fills the whole screen behind Home — the hero has no image of its own.
+  Vertical scrim from `K.bg` 5 % at the top to 100 % at the bottom plus a light left scrim for the
+  hero text and row titles. Changes wait a 300 ms dwell, then `Crossfade` (450 ms). Performance:
+  one image (two only mid-fade), decoded at 960×540 under the scrim, no blur. It stays on the last
+  Continue title while focus is in lower rows; no Continue rows → no backdrop. Natapub: `Backdrop`
+  in `ui/Home.tsx` + `.home-bg` CSS gradients.
 - **kino.pub outage breaker** (`data/api/DownBreaker.kt`, in `KinopubApi.throttled`; owner
   2026-12-12): after 3 "down" answers in a row (HTTP 5xx, an HTML page instead of JSON, a timeout) no
   request is sent for 60 s, doubling per failed probe up to 5 min; calls in the pause fail at once

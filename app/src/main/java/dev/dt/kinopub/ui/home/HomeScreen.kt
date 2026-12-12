@@ -291,12 +291,19 @@ fun HomeScreen(
         }
     }
 
+    // The focused Continue title's art fills the screen behind everything (set by the Continue
+    // row, see ContinueHero); the switch waits out a short dwell so flying past cards loads nothing.
+    var backdropWanted by remember { mutableStateOf(data.continueWatching.firstOrNull()?.poster) }
+    var backdrop by remember { mutableStateOf(backdropWanted) }
+    LaunchedEffect(backdropWanted) { kotlinx.coroutines.delay(BACKDROP_DWELL_MS); backdrop = backdropWanted }
+
     Box(
         Modifier.fillMaxSize().onPreviewKeyEvent {
             if (it.type == KeyEventType.KeyDown) userMoved = true
             if (it.type == KeyEventType.KeyDown && it.key == Key.Search) { onSearch(); true } else false
         },
     ) {
+    HomeBackdrop(if (data.continueWatching.isNotEmpty()) backdrop else null)
     LazyColumn(
         Modifier.fillMaxSize(),
         state = column,
@@ -308,6 +315,7 @@ fun HomeScreen(
             // two compact rows — grown-up titles first, kids' (cartoons) second, so a child can
             // find theirs without wading through the rest.
             var focused by remember { mutableStateOf(data.continueWatching.first()) }
+            LaunchedEffect(focused.poster) { backdropWanted = focused.poster }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ContinueHero(focused)
                 @Composable
@@ -653,13 +661,8 @@ private fun continueMeta(e: ContinueEntry): String {
 private fun ContinueHero(e: ContinueEntry) {
     // Compact, two columns: what it is (left) · where you are (right). ~92dp tall so 3.5
     // Continue rows fit under it.
+    // Its art is the full-screen [HomeBackdrop] behind it now (owner, 2026-12-12).
     Box(Modifier.fillMaxWidth().height(92.dp)) {
-        AsyncImage(e.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.Center)
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0f to K.bg, 0.6f to K.bg.copy(alpha = 0.85f), 1f to K.bg.copy(alpha = 0.35f)),
-            ),
-        )
         Row(
             Modifier.align(Alignment.BottomStart).padding(start = K.screenPadH, end = 200.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(32.dp),
@@ -685,6 +688,33 @@ private fun ContinueHero(e: ContinueEntry) {
             }
         }
     }
+}
+
+private const val BACKDROP_DWELL_MS = 300L
+
+/**
+ * Full-screen art behind all of Home: one image (crossfading on change), decoded at half 1080p —
+ * it sits under a scrim, and a full-size bitmap per title is too much for the Chromecast. No blur.
+ * Vertical fade: the art shows almost fully at the top and melts into the plain background at the
+ * bottom; a light left scrim keeps the hero text and row titles readable.
+ */
+@Composable
+private fun HomeBackdrop(url: String?) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.animation.Crossfade(url, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { u ->
+        if (u != null) AsyncImage(
+            remember(u) { coil3.request.ImageRequest.Builder(ctx).data(u).size(960, 540).build() },
+            null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+        )
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(
+                0f to K.bg.copy(alpha = 0.05f), 0.3f to K.bg.copy(alpha = 0.45f),
+                0.6f to K.bg.copy(alpha = 0.85f), 1f to K.bg,
+            ))
+            .background(Brush.horizontalGradient(0f to K.bg.copy(alpha = 0.7f), 0.55f to K.bg.copy(alpha = 0.2f), 1f to Color.Transparent)),
+    )
 }
 
 private fun hhmm(ms: Long): String =
