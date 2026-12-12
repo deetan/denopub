@@ -280,3 +280,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   mid-Continue. Now GETs retry (1 s, 3 s) and the breaker counts calls failed after retries;
   POSTs are not retried (worker's call, not the owner's: a 502 may hide an applied toggle — R9). Both apps.
 - Owner (photo): backdrop fade "much more aggressive" — art ~25 % under the header, none by the first row.
+
+## 2026-12-12 — v0.3.17 shipped: one update button, GET retries + breaker per failed call, steep backdrop fade
+- Owner: "сделай чтобы более агрессивно фейдилась - типа 100 сверху, а уже под контент и кнопки - сильно менее заметно".
+- Implementer choice (owner may overrule): POSTs are not retried (a 502 may hide an applied toggle).
+- Not yet seen on the TV (it went offline mid-deploy): new fade, «Обновить до …», a full Continue load.
