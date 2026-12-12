@@ -233,3 +233,9 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Resume badge on the episode stills reads «ДАЛЕЕ»; «Списки…» also in the recommendations menu;
   spare wishlist folders matched by Android's wishlist names (no Natapub "watch"); folder `count` not
   trusted, empty folders skipped after loading items.
+
+## 2026-12-12 — «Лучшее за 2 года»: standard row length + ↻ at the end
+- Owner: "Давай лучше писать не типа 40 фильмов, а типа как у нас длина у стандарта… и там в конце
+  есть рефреш… показываем какое-то конечное количество, и потом в конце показываем рефреш."
+- So: a bigger pool (more kino.pub pages), the row shows the same count as the recommendation rows,
+  ↻ at the end brings the next batch, like the rec rows' MoreCard.
