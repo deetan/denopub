@@ -224,7 +224,10 @@ class Repository(
         val loaded = kotlinx.coroutines.withContext(dev.dt.kinopub.data.api.KinopubApi.Background) {
             runCatching { goodRecent() }
         }
-        loaded.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        loaded.exceptionOrNull()?.let {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            android.util.Log.w("denopub", "good recent: failed (${it.message?.take(120)}), keeping ${old?.size ?: 0}")
+        }
         val pool = homePart(old, loaded, emptyMeansFailed = true)
         if (loaded.getOrNull()?.isNotEmpty() == true) goodPoolAt = now()
         goodPool = pool
@@ -432,7 +435,8 @@ class Repository(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (page == 1 && condition != null) {
+                // Only a refusal (4xx) means "no conditions[] here"; a 502 / outage is just a failure.
+                if (page == 1 && condition != null && (e !is dev.dt.kinopub.data.api.ApiException || e.code in 400..499)) {
                     android.util.Log.w("denopub", "good recent: kino.pub refused conditions[] (${e.message?.take(120)}), filtering here only")
                     condition = null
                     continue

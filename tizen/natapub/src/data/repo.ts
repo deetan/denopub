@@ -209,7 +209,9 @@ export async function goodRecent(): Promise<Item[]> {
     try {
       r = await kp.items(Object.assign({}, q, { page }), true);
     } catch (e) {
-      if (page === 1 && q['conditions[]']) {
+      // Only a refusal (4xx) means "no conditions[] here"; a 502 / outage is just a failure.
+      const code = (e as { code?: number }).code || 0;
+      if (page === 1 && q['conditions[]'] && (code === 0 || (code >= 400 && code < 500))) {
         log('good recent: kino.pub refused conditions[] (' + (e as Error).message + '), filtering here only');
         q['conditions[]'] = undefined;
         page = 0;
