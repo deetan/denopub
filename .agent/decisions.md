@@ -261,6 +261,6 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: "конечно же, ты можешь паблишить без моего ведома, без моего аппрова. То есть делаешь, и если
   считаешь нужным, то паблиш." — scripts/release.sh may run without asking (standing permission).
 - Owner: "давай Кинопаб переименуем в Киновотч, потому что это теперь не Кинопаб, а Киновотч."
-  Checked: kino.pub no longer resolves, kino.watch redirects to its login page; the API host
-  api.service-kp.com answers 401/502 intermittently. User-facing name → kino.watch in both apps;
+  Checked: kino.pub no longer resolves, kino.watch redirects to its login page; the apps already
+  use https://kino.watch/api/ (since 9c943fb); it and the old hosts answer 401/502 together (one flaky backend). User-facing name → kino.watch in both apps;
   applicationId and code identifiers stay.
