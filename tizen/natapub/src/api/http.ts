@@ -98,7 +98,10 @@ export function setTransport(t: Transport): void {
 }
 
 // ---------- outage breaker (port of Android's DownBreaker, owner 2026-12-12) ----------
-// After 3 "down" answers in a row (5xx, an HTML page, a timeout) nothing is sent for 60 s (doubling
+// A "down" answer (5xx, an HTML page, a timeout) is first retried after 1 s, then 3 s (GETs only:
+// a 502 may hide an applied POST toggle); only a call still down after that counts. kino.watch is
+// often flaky-but-alive (~1 in 3 calls 502s, 2026-12-12) and counting raw 502s tripped the breaker
+// mid-Continue. After 3 such calls in a row nothing is sent for 60 s (doubling
 // to 5 min): calls fail at once with "kino.pub is not responding", Home keeps its cached rows. After
 // the pause the next call is a probe; any success resets. 429 has its own cooldown above.
 const DOWN_AFTER = 3;
@@ -120,7 +123,7 @@ function onDown(what: string): void {
   const pause = nextPause;
   pausedUntil = Date.now() + pause;
   nextPause = Math.min(pause * 2, MAX_PAUSE_MS);
-  log('kinopub: down (' + downFails + '× ' + what + '), pausing ' + pause / 1000 + 's');
+  log('kinopub: down (' + downFails + '× ' + what + ' after retries), pausing ' + pause / 1000 + 's');
 }
 
 function onUp(): void {
@@ -130,26 +133,48 @@ function onUp(): void {
   nextPause = FIRST_PAUSE_MS;
 }
 
+const RETRY_WAITS_MS = [1000, 3000]; // 3 attempts in all
+
+/** One call with retries on "down" answers; only the final outcome reaches onDown/onUp. */
+async function retrying(r: Req, bg: boolean): Promise<Resp> {
+  const waits = r.method === 'GET' ? RETRY_WAITS_MS : [];
+  for (let i = 0; ; i++) {
+    const last = i >= waits.length;
+    checkDown();
+    await acquire(bg);
+    let res: Resp | null = null;
+    let timedOut: unknown = null;
+    try {
+      checkDown(); // the pause may have started while this call queued
+      res = await transport(r);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.message === S.notRespondingTimeout)) throw e;
+      timedOut = e;
+    } finally {
+      release(bg);
+    }
+    const down = res === null || res.status >= 500 || res.text.replace(/^\s+/, '').charAt(0) === '<';
+    const what = res === null ? 'timeout' : 'HTTP ' + res.status;
+    if (down && !last) {
+      log('kinopub:', what, 'on', shortPath(r.url) + ', retry in', waits[i] / 1000, 's');
+      await sleep(waits[i]);
+      continue;
+    }
+    if (down) {
+      onDown(what);
+      if (res === null) throw timedOut;
+    } else if (res!.status !== 429) onUp();
+    return res!;
+  }
+}
+
 /** Every kino.pub call goes through here. A 429 was not applied, so even toggles are safe to resend. */
 export async function throttled(r: Req): Promise<Resp> {
   const bg = !!r.bg;
   for (let attempt = 0; ; attempt++) {
     const wait = coolUntil - Date.now();
     if (wait > 0) await sleep(wait);
-    checkDown();
-    await acquire(bg);
-    let res: Resp;
-    try {
-      checkDown(); // the pause may have started while this call queued
-      res = await transport(r);
-    } catch (e) {
-      if (e instanceof ApiError && e.message === S.notRespondingTimeout) onDown('timeout');
-      throw e;
-    } finally {
-      release(bg);
-    }
-    if (res.status >= 500 || res.text.replace(/^\s+/, '').charAt(0) === '<') onDown('HTTP ' + res.status);
-    else if (res.status !== 429) onUp();
+    const res = await retrying(r, bg);
     if (res.status !== 429 || attempt === RETRIES_429) return res;
     const pause = 3000 << attempt; // 3, 6, 12 s
     coolUntil = Math.max(coolUntil, Date.now() + pause);

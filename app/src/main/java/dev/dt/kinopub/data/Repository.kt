@@ -189,15 +189,21 @@ class Repository(
      */
     suspend fun home(): HomeData = coroutineScope {
         val prev = cachedHome()
-        suspend fun <T> part(old: List<T>?, emptyMeansFailed: Boolean = false, load: suspend () -> List<T>): List<T> =
-            homePart(old, runCatching { load() }, emptyMeansFailed)
-        val cont = async { part(prev?.continueWatching) { continueWatching() } }
-        val wish = async { part(prev?.wishlist) { wishlist() } }
-        val fm = async { part(prev?.freshMovies, emptyMeansFailed = true) { api.fresh("movie").items } }
-        val fs = async { part(prev?.freshSerials, emptyMeansFailed = true) { api.fresh("serial").items } }
-        val hot = async { part(prev?.hot, emptyMeansFailed = true) { api.hot("movie").items } }
+        // [name] is spelled out: R8 renames classes, so a logged exception alone reads "g8.a".
+        suspend fun <T> part(name: String, old: List<T>?, emptyMeansFailed: Boolean = false, load: suspend () -> List<T>): List<T> {
+            val r = try { Result.success(load()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+            r.exceptionOrNull()?.let {
+                android.util.Log.w("denopub", "home: $name failed: ${it.message?.take(200) ?: "error"}, keeping ${old?.size ?: 0}")
+            }
+            return homePart(old, r, emptyMeansFailed)
+        }
+        val cont = async { part("continue", prev?.continueWatching) { continueWatching() } }
+        val wish = async { part("wishlist", prev?.wishlist) { wishlist() } }
+        val fm = async { part("fresh movies", prev?.freshMovies, emptyMeansFailed = true) { api.fresh("movie").items } }
+        val fs = async { part("fresh serials", prev?.freshSerials, emptyMeansFailed = true) { api.fresh("serial").items } }
+        val hot = async { part("hot", prev?.hot, emptyMeansFailed = true) { api.hot("movie").items } }
         // Other folders: an empty result is the truth (last item removed), a failure keeps the rows.
-        val lists = async { part(prev?.lists) { otherLists() } }
+        val lists = async { part("lists", prev?.lists) { otherLists() } }
         // «Лучшее за 2 года» is not loaded here: six pages would hold up every row. [refreshGoodPool]
         // loads it alongside; this takes whatever pool is current at save time.
         val rest = HomeData(cont.await(), wish.await(), fm.await(), fs.await(), hot.await(), lists.await())

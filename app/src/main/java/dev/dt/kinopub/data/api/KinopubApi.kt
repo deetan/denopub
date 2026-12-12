@@ -218,30 +218,17 @@ class KinopubApi(
         repeat(RETRIES_429 + 1) { attempt ->
             val wait = coolUntil - System.currentTimeMillis()
             if (wait > 0) kotlinx.coroutines.delay(wait)
-            down.check()
-            val (code, text) = if (bg) bgGate.withPermit { gate.withPermit { guarded(request) } } else gate.withPermit { guarded(request) }
+            // 5xx / HTML / timeout: retried inside (GETs only; the permit is released while waiting).
+            val (code, text) = down.retrying(retry = request.method == "GET", what = request.url.encodedPath) {
+                // check(): the pause may have started while this call waited for a permit.
+                if (bg) bgGate.withPermit { gate.withPermit { down.check(); call(request) } } else gate.withPermit { down.check(); call(request) }
+            }
             if (code != 429 || attempt == RETRIES_429) return code to text
             val pause = 3_000L shl attempt // 3, 6, 12 s
             coolUntil = maxOf(coolUntil, System.currentTimeMillis() + pause)
             android.util.Log.w("denopub", "kino.pub 429 on ${request.url.encodedPath} (bg=$bg), retry in ${pause / 1000} s")
         }
         error("unreachable")
-    }
-
-    /** [call] with the outage breaker: 5xx / HTML / timeout count as "down", other answers reset it. */
-    private fun guarded(request: Request): Pair<Int, String> {
-        down.check() // the pause may have started while this call waited for a permit
-        val r = try {
-            call(request)
-        } catch (e: java.io.InterruptedIOException) { // timeouts (SocketTimeoutException is one)
-            down.onDown("timeout")
-            throw e
-        }
-        when {
-            DownBreaker.isDown(r.first, r.second) -> down.onDown("HTTP ${r.first}")
-            r.first != 429 -> down.onSuccess()
-        }
-        return r
     }
 
     private val down = DownBreaker()

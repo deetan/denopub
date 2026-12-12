@@ -13,6 +13,14 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   keep their cached entry, and `DownBreaker` stops calling kino.pub for 60 s–5 min after 3 "down"
   answers in a row. Log: `continue: kept N previous entries…`, `kinopub: down …` / `kinopub: back`.
 
+- **Breaker vs a flaky-but-alive kino.watch** (2026-12-12): ~1 in 3 calls 502'd with successes in
+  between. Continue needs ~40 calls, so 3 raw 502s in a row came up within seconds, the breaker paused
+  everything, Continue threw and R6 kept a stale one-title row for over an hour. Now every GET gets
+  3 attempts (waits 1 s, 3 s) before it counts, and the breaker trips on 3 *calls* that failed after
+  their retries (`DownBreaker.retrying`, Natapub `http.ts retrying`). POSTs are not retried (a 502 may
+  hide an applied toggle). A failed Home part logs `home: <part> failed: …` — never log a bare
+  exception: R8 renames its class (`tv: g8.a`). Log: `kinopub: HTTP 502 on …, retry in 1s`.
+
 - **A sleeping Chromecast has no network.** An install/launch while it slept made every Home call
   fail, Home saved that empty result over `home.json`, and after wake-up only the Sport row was
   left (focus stranded on «Поиск»). Now `Repository.home()` keeps a part's previous content when

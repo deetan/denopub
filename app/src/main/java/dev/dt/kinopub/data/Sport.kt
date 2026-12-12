@@ -116,7 +116,7 @@ class Sport(private val api: KinopubApi, http: OkHttpClient, private val dir: Fi
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, "$what: $e"); null
+        Log.w(TAG, "$what: ${e.message?.take(200) ?: "error"}"); null // not the exception itself: R8 names its class "g8.a"
     }
 
     private suspend fun loadChannels() {

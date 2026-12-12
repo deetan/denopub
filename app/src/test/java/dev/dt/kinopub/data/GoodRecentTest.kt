@@ -128,12 +128,12 @@ class GoodRecentTest {
         assertTrue(!paused())
         b.onDown("HTTP 502")
         assertTrue(paused())
-        assertEquals("kinopub: down (3× HTTP 502), pausing 60s", logs.last())
+        assertEquals("kinopub: down (3× HTTP 502 after retries), pausing 60s", logs.last())
         t += 59_000; assertTrue(paused())
         t += 1_001; assertTrue(!paused()) // probe allowed
         b.onDown("timeout")                // probe failed: pause again, longer
         assertTrue(paused())
-        assertEquals("kinopub: down (4× timeout), pausing 120s", logs.last())
+        assertEquals("kinopub: down (4× timeout after retries), pausing 120s", logs.last())
         t += 120_001; assertTrue(!paused())
         b.onSuccess()
         assertEquals("kinopub: back", logs.last())
@@ -143,5 +143,50 @@ class GoodRecentTest {
         assertTrue(logs.last().endsWith("pausing 300s")) // capped at 5 min
         assertTrue(DownBreaker.isDown(502, "") && DownBreaker.isDown(200, " <html>") && !DownBreaker.isDown(429, "{}") && !DownBreaker.isDown(404, "{}"))
         if (logs.isEmpty()) fail()
+    }
+
+    // ---------- retries (flaky-but-alive kino.watch, 2026-12-12) ----------
+
+    private fun breaker(logs: MutableList<String> = mutableListOf()) = DownBreaker({ 0L }, { logs += it })
+    private fun scripted(vararg codes: Int): Pair<IntArray, suspend () -> Pair<Int, String>> {
+        val n = intArrayOf(0)
+        return n to { val c = codes[minOf(n[0]++, codes.size - 1)]; c to (if (c == 200) "{}" else "<html>502</html>") }
+    }
+
+    @Test fun retry_502TwiceThenSuccess_returnsSuccess() = runTest {
+        val b = breaker()
+        val waits = mutableListOf<Long>()
+        val (n, call) = scripted(502, 502, 200)
+        assertEquals(200, b.retrying(sleep = { waits += it }, attempt = call).first)
+        assertEquals(3, n[0])
+        assertEquals(listOf(1_000L, 3_000L), waits)
+    }
+
+    @Test fun retry_intermittent502s_neverTripTheBreaker() = runTest {
+        val b = breaker()
+        // ~1 in 3 raw answers is a 502, sometimes 2 in a row: each call still gets through.
+        val (_, call) = scripted(502, 200, 502, 502, 200, 200, 502, 200, 502, 502, 200, 502, 200, 200, 502, 200)
+        repeat(10) { assertEquals(200, b.retrying(sleep = {}, attempt = call).first) }
+        b.check() // not paused
+    }
+
+    @Test fun retry_everyCallFails_tripsAfter3Calls() = runTest {
+        val logs = mutableListOf<String>()
+        val b = breaker(logs)
+        val (n, call) = scripted(502)
+        repeat(3) { assertEquals(502, b.retrying(sleep = {}, attempt = call).first) }
+        assertEquals(9, n[0]) // 3 calls × 3 attempts
+        assertEquals("kinopub: down (3× HTTP 502 after retries), pausing 60s", logs.last())
+        try { b.retrying(sleep = {}, attempt = call); fail("paused") } catch (e: java.io.IOException) { assertTrue(e.message!!.startsWith("kino.watch не отвечает")) }
+        assertEquals(9, n[0]) // nothing sent during the pause
+    }
+
+    @Test fun retry_timeoutThenSuccess_andPostIsNotRetried() = runTest {
+        val b = breaker()
+        var k = 0
+        assertEquals(200, b.retrying(sleep = {}) { if (k++ == 0) throw java.net.SocketTimeoutException() else 200 to "{}" }.first)
+        val (n, call) = scripted(502, 200)
+        assertEquals(502, b.retrying(retry = false, sleep = {}, attempt = call).first)
+        assertEquals(1, n[0])
     }
 }
