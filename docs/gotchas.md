@@ -17,7 +17,8 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   between. Continue needs ~40 calls, so 3 raw 502s in a row came up within seconds, the breaker paused
   everything, Continue threw and R6 kept a stale one-title row for over an hour. Now every GET gets
   3 attempts (waits 1 s, 3 s) before it counts, and the breaker trips on 3 *calls* that failed after
-  their retries (`DownBreaker.retrying`, Natapub `http.ts retrying`). POSTs are not retried (a 502 may
+  their retries (`DownBreaker.retrying`, Natapub `http.ts retrying`); calls that overlapped the
+  last counted failure count as the same incident (the parallel lanes all failed in one burst at launch). POSTs are not retried (a 502 may
   hide an applied toggle). A failed Home part logs `home: <part> failed: …` — never log a bare
   exception: R8 renames its class (`tv: g8.a`). Log: `kinopub: HTTP 502 on …, retry in 1s`.
 

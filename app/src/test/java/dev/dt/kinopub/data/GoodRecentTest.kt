@@ -189,4 +189,18 @@ class GoodRecentTest {
         assertEquals(502, b.retrying(retry = false, sleep = {}, attempt = call).first)
         assertEquals(1, n[0])
     }
+
+    @Test fun breaker_overlappingFailuresCountOnce() {
+        var t = 0L
+        val logs = mutableListOf<String>()
+        val b = DownBreaker({ t }, { logs += it })
+        // Five parallel calls all started at t=0 and all failed after their retries at t≈4 s.
+        t = 4_000; repeat(5) { b.onDown("HTTP 502", startedAt = 0) }
+        b.check() // one incident, not paused
+        t = 9_000; b.onDown("HTTP 502", startedAt = 5_000)
+        b.check()
+        t = 14_000; b.onDown("HTTP 502", startedAt = 10_000)
+        try { b.check(); fail("paused") } catch (e: java.io.IOException) { }
+        assertEquals("kinopub: down (3× HTTP 502 after retries), pausing 60s", logs.last())
+    }
 }

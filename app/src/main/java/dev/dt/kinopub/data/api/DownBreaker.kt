@@ -18,6 +18,7 @@ class DownBreaker(
     private var fails = 0
     private var pausedUntil = 0L
     private var nextPauseMs = FIRST_PAUSE_MS
+    private var lastCountedAt = Long.MIN_VALUE
 
     /** Throws during a pause, without touching the network. */
     @Synchronized fun check() {
@@ -32,8 +33,15 @@ class DownBreaker(
         nextPauseMs = FIRST_PAUSE_MS
     }
 
-    @Synchronized fun onDown(what: String) {
+    /**
+     * [startedAt]: when the failed call began. Calls that were already running when the last failure
+     * was counted are the same incident (the parallel lanes all fail in one burst at launch, seen
+     * 2026-12-12), so only calls started after it count — 3 counts take 3 separate rounds.
+     */
+    @Synchronized fun onDown(what: String, startedAt: Long = now()) {
         if (now() < pausedUntil) return // a call that started before the pause
+        if (startedAt < lastCountedAt) return
+        lastCountedAt = now()
         fails++
         if (fails < THRESHOLD) return
         val pause = nextPauseMs
@@ -55,18 +63,19 @@ class DownBreaker(
         attempt: suspend () -> Pair<Int, String>,
     ): Pair<Int, String> {
         val waits = if (retry) RETRY_WAITS_MS else emptyList()
+        val startedAt = now()
         for (i in 0..waits.size) {
             check()
             val last = i == waits.size
             val r = try {
                 attempt()
             } catch (e: java.io.InterruptedIOException) { // timeouts (SocketTimeoutException is one)
-                if (last) { onDown("timeout"); throw e }
+                if (last) { onDown("timeout", startedAt); throw e }
                 log("kinopub: timeout on $what, retry in ${waits[i] / 1000}s")
                 sleep(waits[i]); continue
             }
             if (isDown(r.first, r.second)) {
-                if (last) { onDown("HTTP ${r.first}"); return r }
+                if (last) { onDown("HTTP ${r.first}", startedAt); return r }
                 log("kinopub: HTTP ${r.first} on $what, retry in ${waits[i] / 1000}s")
                 sleep(waits[i]); continue
             }

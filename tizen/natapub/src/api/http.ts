@@ -116,8 +116,13 @@ function checkDown(): void {
   if (left > 0) throw new ApiError(503, S.notResponding0 + ', retry in ' + Math.ceil(left / 1000) + ' s');
 }
 
-function onDown(what: string): void {
+let lastCountedAt = -Infinity;
+
+/** Calls already running when the last failure was counted are the same incident (launch burst). */
+function onDown(what: string, startedAt: number): void {
   if (Date.now() < pausedUntil) return;
+  if (startedAt < lastCountedAt) return;
+  lastCountedAt = Date.now();
   downFails++;
   if (downFails < DOWN_AFTER) return;
   const pause = nextPause;
@@ -138,6 +143,7 @@ const RETRY_WAITS_MS = [1000, 3000]; // 3 attempts in all
 /** One call with retries on "down" answers; only the final outcome reaches onDown/onUp. */
 async function retrying(r: Req, bg: boolean): Promise<Resp> {
   const waits = r.method === 'GET' ? RETRY_WAITS_MS : [];
+  const startedAt = Date.now();
   for (let i = 0; ; i++) {
     const last = i >= waits.length;
     checkDown();
@@ -161,7 +167,7 @@ async function retrying(r: Req, bg: boolean): Promise<Resp> {
       continue;
     }
     if (down) {
-      onDown(what);
+      onDown(what, startedAt);
       if (res === null) throw timedOut;
     } else if (res!.status !== 429) onUp();
     return res!;
