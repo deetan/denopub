@@ -223,11 +223,14 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
 - **Self-update** (`system/Updater.kt`, `ui/home/UpdateButton.kt`, `scripts/release.sh`): GitHub
   Releases on public `deetan/denopub`; asset `denopub-<name>-<code>.apk`, newer = higher
   `versionCode` than `BuildConfig.VERSION_CODE`. Checked only from Home (start + each foreground),
-  throttled to 3 h only while nothing is new. **«Проверить обновление»** (`CheckUpdateButton`, a round
-  ⟳ always left of «Поиск», label when focused): OK → `Updater.checkNow()` ignores the throttle,
-  spins while busy; newer → the usual ↑ offer appears; none → toast «Обновлений нет · версия X»;
-  error → «Не удалось проверить: …». Round ↑ left of it (full label only when
-  focused — a long label covered the hero's episode info). OK → "unknown apps" grant if missing →
+  throttled to 3 h only while nothing is new (a waiting update is re-found on every start). **One
+  button** (`UpdateButton`, leftmost in the top bar, left of «Поиск»; one `Surface` whatever the
+  state, so focus never jumps when it changes form; ← goes back to the cards). Idle = round ⟳ (label
+  «Проверить обновление» only when focused): OK → `Updater.checkNow()` ignores the throttle, spins
+  while busy; none → toast «Обновлений нет · версия X»; error → «Не удалось проверить: …». Once an
+  update is known (that check, the background check, or after a restart) the same button reads
+  **«Обновить до X.Y.Z»** (always visible), then «Загрузка N %» / «Установка…»; faces and actions come
+  from the pure `updateLabel`/`updateAction` (`UpdateLabelTest`). OK → "unknown apps" grant if missing →
   download to `cacheDir/update/denopub-<code>.apk` → `PackageInstaller` session with
   `USER_ACTION_NOT_REQUIRED` + the `UPDATE_PACKAGES_WITHOUT_USER_ACTION` permission = no dialog
   (without that permission the dialog shows every time; `InstallResultReceiver` still starts it

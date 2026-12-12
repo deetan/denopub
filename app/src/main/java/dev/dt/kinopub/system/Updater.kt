@@ -25,7 +25,7 @@ import java.io.File
  *
  * A release carries one asset named `denopub-<versionName>-<versionCode>.apk` (written by
  * `scripts/release.sh`); it is newer when that versionCode beats ours. Home checks on start and on
- * every return to the foreground, at most every [CHECK_EVERY_MS], and shows a «Обновление» button;
+ * every return to the foreground, at most every [CHECK_EVERY_MS], and its update button turns into «Обновить до X.Y.Z»;
  * OK downloads the APK and hands it to [PackageInstaller]. Nothing here runs during playback:
  * only Home calls [checkForUpdate] and [install].
  *
@@ -83,8 +83,8 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
     }
 
     /**
-     * «Проверить обновление» on Home: checks now, whatever the throttle says. A newer release shows
-     * the usual «Обновление» offer; returns it, or null when this build is the latest.
+     * «Проверить обновление» on Home: checks now, whatever the throttle says. A newer release turns
+     * the button into «Обновить до X.Y.Z»; returns it, or null when this build is the latest.
      */
     suspend fun checkNow(): Result<Available?> = withContext(Dispatchers.IO) {
         when (val s = _state.value) {

@@ -268,3 +268,7 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 ## 2026-12-12 — One update button: ⟳ becomes «Обновить до X.Y.Z»
 - Owner: "кнопка «Проверить обновление» … если есть обновление, то она сразу же меняется на «Обновить на
   какую-то новую версию»." Android only (Natapub has no self-update).
+
+## 2026-12-12 — Home: focused title's art as a full-screen faded backdrop (both apps)
+- Owner: "сделай так, чтобы она показывалась … на весь экран, то есть подложкой, но с небольшим фейдом. То
+  есть вверху она на 100% … а внизу она фейдилась в 0."

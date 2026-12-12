@@ -505,8 +505,8 @@ fun HomeScreen(
             }
         }
     }
-        // Always-visible search entry, top-right; ↑ from the first row reaches it. A newer
-        // release adds «Обновление» to its left (ui/home/UpdateButton.kt).
+        // Always-visible top bar, top-right: update button (ui/home/UpdateButton.kt), «Поиск»,
+        // «Картины»; ↑ from the first row reaches it.
         Row(
             Modifier.align(Alignment.TopEnd).padding(top = K.screenPadV, end = K.screenPadH),
             horizontalArrangement = Arrangement.spacedBy(K.cardGap),
@@ -517,15 +517,13 @@ fun HomeScreen(
             if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown)
                 runCatching { firstFocus.requestFocus() }.isSuccess else false
         }
-        UpdateButton(c.updater, backToCards)
-        // «Проверить обновление» (⟳), always shown; ← from it: to «Обновление» when that is shown,
-        // else back to the cards (nothing focusable to its left).
-        CheckUpdateButton(
+        // The one update button (⟳, or «Обновить до X.Y.Z» once a release is known), leftmost:
+        // ← from it goes back to the cards (nothing focusable to its left).
+        UpdateButton(
             c.updater, vm::flash,
             backToCards.onPreviewKeyEvent {
-                if (it.type != KeyEventType.KeyDown || it.key != Key.DirectionLeft) return@onPreviewKeyEvent false
-                if (c.updater.state.value !is dev.dt.kinopub.system.Updater.State.Idle) false
-                else runCatching { firstFocus.requestFocus() }.isSuccess
+                if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft)
+                    runCatching { firstFocus.requestFocus() }.isSuccess else false
             },
         )
         OutlinedButton(onClick = onSearch, modifier = backToCards) { Text("Поиск") }
