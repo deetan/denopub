@@ -32,7 +32,7 @@ kino.pub is the source of truth for progress, watched status and the wishlist.
 - Deploy to the TV: `scripts/tv.sh deploy` — first check
   `adb -s <tv> shell dumpsys audio | grep -c state:started` is 0 (an install kills playback).
 - Logs: `adb -s <tv> logcat -s denopub`. Release is not debuggable (no `run-as`).
-- Release (self-update via public GitHub Releases): `scripts/release.sh` — **ask the owner first**;
+- Release (self-update via public GitHub Releases): `scripts/release.sh` — the owner allows releasing without asking (2026-12-12);
   `--dry-run` builds and checks the signature only.
 - Tests: `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew test` — JVM unit tests in `app/src/test`
   (fake kino.pub behind `KinopubService`, fake `RepoPrefs`, fixed clock); one test per regression guard,
