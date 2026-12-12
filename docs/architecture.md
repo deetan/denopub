@@ -4,7 +4,7 @@ How the Android app works, module by module. Moved from `CLAUDE.md` ("Mental mod
 Sport row: [sport.md](sport.md). Paintings screensaver + weather band: [screensaver.md](screensaver.md).
 Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `tizen/natapub/README.md`.
 
-- **kino.pub is the source of truth** for progress, watched status and the wishlist. The TV
+- **kino.watch (formerly kino.pub) is the source of truth** for progress, watched status and the wishlist. The TV
   keeps only what the API has no slot for (`LocalPrefs`): per-title `TrackChoice`, wishlist
   seen-set, kids/adult genre flags, and the recency stamps `startedAt` / `playedAt`.
 - **Home Continue = three rows**: Сериалы / Фильмы / Детям (`HomeData.continueSerials/Movies/Kids`).
@@ -217,7 +217,7 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
 - **kino.pub outage breaker** (`data/api/DownBreaker.kt`, in `KinopubApi.throttled`; owner
   2026-12-12): after 3 "down" answers in a row (HTTP 5xx, an HTML page instead of JSON, a timeout) no
   request is sent for 60 s, doubling per failed probe up to 5 min; calls in the pause fail at once
-  with «kino.pub не отвечает…» (foreground ones show it), so Home keeps its cached rows. Any other
+  with «kino.watch не отвечает…» (foreground ones show it), so Home keeps its cached rows. Any other
   answer resets (429 keeps its own cooldown). Log `kinopub: down (N× HTTP 502), pausing 60s` /
   `kinopub: back`.
 - **Self-update** (`system/Updater.kt`, `ui/home/UpdateButton.kt`, `scripts/release.sh`): GitHub

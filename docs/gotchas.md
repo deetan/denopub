@@ -23,7 +23,7 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   failed and left nothing. Fresh/hot rows still treat empty as failed. Guarded by `R4_*`/`R6_*` tests.
 - **kino.pub can answer with an HTML page** (2026-11-08: nginx "404 Not Found" on the overnight token
   refresh; the title card printed the raw kotlinx "Unexpected JSON token… <html>" error and never
-  retried). `KinopubApi.exec` now turns any HTML body into «kino.pub не отвечает (HTTP n)», and the
+  retried). `KinopubApi.exec` now turns any HTML body into «kino.watch не отвечает (HTTP n)», and the
   title card retries by itself (5 s → 1 min, only while STARTED) with a focused «Повторить».
 - **Never `runCatching` inside a loop tied to a composition**: it swallows `CancellationException`,
   so leaving Home kept `Sport.run()` spinning ("The coroutine scope left the composition" per
@@ -150,3 +150,9 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
 «Убрать из рекомендаций» (POST …/dismiss) failed the same way; GETs (recommendations) kept working.
 `ImdbRater.BASE` now points at `https://tanaev.dev/movies`. If the service moves again, change BASE —
 never rely on a redirect for a POST.
+
+- **kino.pub is now kino.watch** (2026-12-12): `kino.pub` no longer resolves; UI copy says kino.watch,
+  code identifiers (`dev.dt.kinopub`, `KinopubApi`, log tags) keep the old name. The API backend is
+  flaky (≈ half the calls 502 that evening) and every host — `kino.watch/api`, `api.service-kp.com`,
+  `api.srvkp.com`, `kpapp.link/api` — fails in the same moments, so switching hosts doesn't help;
+  the outage breaker and R6 cached rows are the answer. Details: `docs/kinopub-api.md` §1.

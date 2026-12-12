@@ -101,7 +101,7 @@ fun DetailsScreen(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "kino.pub не отвечает"
+                error = e.message ?: "kino.watch не отвечает"
                 if (item != null) break // a failed re-read keeps the page as it was
             }
             delay(wait); wait = minOf(wait * 2, 60_000L)
@@ -377,7 +377,7 @@ fun DetailsScreen(
 
             // Trailers: kino.pub's + IMDb's (trailers and teasers, newest first as IMDb lists them).
             val trailers = buildList {
-                kpTrailer?.let { add(TrailerChip("Трейлер · kino.pub", null, it)) }
+                kpTrailer?.let { add(TrailerChip("Трейлер · kino.watch", null, it)) }
                 imdb?.videos?.forEach { v -> add(TrailerChip(v.name, v.seconds, v.url)) }
             }
             if (hasTrailers && trailers.isNotEmpty()) {
@@ -544,7 +544,7 @@ private data class TrailerChip(val name: String, val seconds: Int?, val url: Str
 
 /** "Silo | Official Trailer - Season 2" → "Трейлер S2"; keeps chips short enough to fit a row. */
 private fun shortTrailerName(raw: String): String {
-    if (raw.contains("kino.pub")) return raw
+    if (raw.contains("kino.watch")) return raw
     val n = raw.substringAfterLast(" | ")
     val season = Regex("Season (\\d+)", RegexOption.IGNORE_CASE).find(n)?.groupValues?.get(1)
     val kind = when {

@@ -27,15 +27,15 @@ export const S = {
   nothingFound: 'Nothing found',
 
   // Login
-  signIn: 'Sign in to kino.pub',
+  signIn: 'Sign in to kino.watch',
   openAndEnter: (uri: string) => 'Open ' + uri + ' and enter the code',
   error: (m: string) => 'Error: ' + m,
 
   // Errors from the network layer
-  notResponding: (code: number) => 'kino.pub is not responding (HTTP ' + code + '), try again later',
-  notRespondingTimeout: 'kino.pub is not responding (timeout)',
-  tooManyRequests: 'kino.pub: too many requests, try again in a minute',
-  badResponse: (path: string) => 'kino.pub: unexpected response (' + path + ')',
+  notResponding: (code: number) => 'kino.watch is not responding (HTTP ' + code + '), try again later',
+  notRespondingTimeout: 'kino.watch is not responding (timeout)',
+  tooManyRequests: 'kino.watch: too many requests, try again in a minute',
+  badResponse: (path: string) => 'kino.watch: unexpected response (' + path + ')',
   noNetwork: (path: string) => 'No network (' + path + ')',
   failed: (m: string) => 'Failed: ' + m,
 
@@ -89,7 +89,7 @@ export const S = {
   markEpisodeWatchedHint: 'continue with the next one',
   markSeriesWatched: 'Mark the whole series watched',
   removeFromContinue: 'Remove from Continue',
-  removeFromContinueHint: 'clears the history on kino.pub',
+  removeFromContinueHint: 'clears the history on kino.watch',
   addedToWishlist: 'Added to wishlist',
   removedFromWishlist: 'Removed from wishlist',
   addedToContinue: 'Added to Continue',
@@ -98,7 +98,7 @@ export const S = {
   unmarked: 'Unmarked',
 
   // Title card
-  notResponding0: 'kino.pub is not responding',
+  notResponding0: 'kino.watch is not responding',
   retrying: 'Retrying by itself…',
   retry: 'Retry',
   kp: 'KP',

@@ -1,7 +1,7 @@
 # Natapub
 
 denopub for the owner's Samsung TV: a Tizen web app that ports the Android TV app's Continue rows,
-wishlist, search, title card and player, with the same look. kino.pub stays the source of truth.
+wishlist, search, title card and player, with the same look. kino.watch (formerly kino.pub) stays the source of truth.
 
 **The interface is in English** (owner's call; denopub's is Russian). Every UI string, English
 plurals (`plural(n, 'episode')` → "1 episode" / "4 episodes") and duration formats live in one
@@ -104,13 +104,13 @@ tizen/natapub/deploy.sh [tv-ip]                # build → package → sign (pro
 
 Package id `natapubTV1`, app id `natapubTV1.Natapub`. Updates must be signed with the same author
 certificate. A fresh install has no token: the TV shows a device code (also logged as
-`auth: device code …`) to enter at kino.pub/device. After login the app names the device
+`auth: device code …`) to enter at kino.watch/device. After login the app names the device
 "Natapub (Samsung TV)" in the kino.pub cabinet and asks for hls4.
 
 ## What is ported
 
 - Login (device code; refreshes single-flight; a rejected refresh returns to the login screen).
-- Throttled API client (`KinopubApi.throttled`), HTML error pages → "kino.pub is not responding (HTTP n)".
+- Throttled API client (`KinopubApi.throttled`), HTML error pages → "kino.watch is not responding (HTTP n)".
 - Home: compact hero, Continue Series / Movies / Kids with the same candidates, resume rule and
   recency (`startedAt` / `playedAt` in localStorage), kids rule and background classification,
   Wishlist = the account's bookmark folder **"watch"** (Natapub runs on its own kino.pub account,
@@ -148,7 +148,7 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
 - Continue keeps the cached entry of a title whose `/watching` check failed when others loaded
   (R6 partial failure; log `continue: kept N previous entries for failed checks`).
 - **kino.pub outage breaker** (`api/http.ts`, port of Android's `DownBreaker`): 3 "down" answers in
-  a row (5xx, HTML, timeout) → no calls for 60 s (doubling to 5 min); calls fail at once with "kino.pub
+  a row (5xx, HTML, timeout) → no calls for 60 s (doubling to 5 min); calls fail at once with "kino.watch
   is not responding"; any answer resets. Log `kinopub: down …` / `kinopub: back`.
 - Long-press menus on Home (Continue and poster cards), writing to kino.pub.
 - Search (`src/ui/Search.tsx`, Android `ui/search`): the Search button top-right of Home (↑ from

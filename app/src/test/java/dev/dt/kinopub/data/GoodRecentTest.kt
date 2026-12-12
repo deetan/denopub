@@ -123,7 +123,7 @@ class GoodRecentTest {
         var t = 0L
         val logs = mutableListOf<String>()
         val b = DownBreaker({ t }, { logs += it })
-        fun paused() = try { b.check(); false } catch (e: java.io.IOException) { assertTrue(e.message!!.startsWith("kino.pub не отвечает")); true }
+        fun paused() = try { b.check(); false } catch (e: java.io.IOException) { assertTrue(e.message!!.startsWith("kino.watch не отвечает")); true }
         b.onDown("HTTP 502"); b.onDown("HTTP 502")
         assertTrue(!paused())
         b.onDown("HTTP 502")

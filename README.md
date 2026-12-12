@@ -1,12 +1,12 @@
 # denopub
 
-**denopub** — a personal Android TV client for kino.pub, built to resume what you're watching in one click.
+**denopub** — a personal Android TV client for kino.watch (formerly kino.pub), built to resume what you're watching in one click.
 
 `status: active, in daily use (v0.2)` · `Kotlin · Jetpack Compose for TV · Media3 ExoPlayer` · `runs on: Chromecast with Google TV (sideloaded, local only)`
 
 ## What it does
 
-A replacement for the official kino.pub TV app, for one user. When it opens, focus is already
+A replacement for the official kino.watch TV app, for one user. When it opens, focus is already
 on the first thing you're watching, so pressing OK resumes at the exact second. The home screen
 is built around three jobs, in order of how often they come up:
 
@@ -96,7 +96,7 @@ use for visual polish.
        Mac
 ```
 
-- **Auth** uses the OAuth device flow. The TV shows a code, and you enter it at `kino.pub/device`.
+- **Auth** uses the OAuth device flow. The TV shows a code, and you enter it at `kino.watch/device`.
   After login the app names the device and switches on HEVC, 4K, HDR, and the hls4 streaming type
   in kino.pub's per-device settings.
 - **State** is kept on kino.pub where possible: watch progress (`watching/marktime`) and the

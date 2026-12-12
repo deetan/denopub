@@ -1,4 +1,4 @@
-# kino.pub API v1 reference (compact)
+# kino.watch (formerly kino.pub) API v1 reference (compact)
 
 Sources: kinoapi.com (official docs, pages authentication/api_device/api_video/api_bookmarks/api_watching/api_references/api_history/user), plus open-source clients: quarckster/kodi.kino.pub (Python), kazhuravlev/filmax (Kotlin, Android TV, has its own CLAUDE.md with live-verified notes, dated Sep 2026). Facts tagged **[kodi]** / **[filmax]** come from those code bases; **UNVERIFIED** = not confirmed by docs or code, or contradictory.
 
@@ -8,6 +8,7 @@ Official docs have invalid JSON examples and typos; shapes below are normalized.
 
 - Official base (since 2026-11, kino.pub → kino.watch): `https://kino.watch/api` (API at `/api/v1/...`, OAuth at `/api/oauth2/...`). Verified 2026-11-07: `kino.watch/api/v1/types` → 401 without token, `kino.watch/api/oauth2/device` → kino.pub-style `incorrect_client_credentials`. The old `https://api.service-kp.com` (API at `/v1/...`) stopped answering (connect timeouts) the same day.
 - Mirrors used by clients: `https://api.srvkp.com` [kodi], and [filmax] `https://smarttvcdn.online` (primary), `https://api.boramoraboom.ru`, `https://api.srvkp.com`. **On mirrors filmax prefixes paths with `api/`** (`{host}/api/v1/...`, `{host}/api/oauth2/device`) UNVERIFIED whether official host accepts that prefix. Health probe: `GET /api/v1/countries` (401 without token = host alive).
+- **Re-checked 2026-12-12** (kino.pub no longer resolves; the service calls itself kino.watch). Unauthenticated `GET …/v1/user`, 12 rounds side by side: `kino.watch/api`, `api.service-kp.com`, `api.srvkp.com` and `kpapp.link/api` all answer 401 JSON (up) or nginx 502 **in the same rounds** — one flaky backend behind several fronts, so a fallback host buys nothing over a retry; both apps stay on `kino.watch/api` with no fallback. `cdn32.lol/api` and `cdn4t.store/api` (listed with `kpapp.link` "smart tv" and `api.srvkp.com` "standard" by the lampac KinoPub module) did not connect from this Mac. `api.kino.watch` does not resolve (some GitHub downloaders map `api.kino.pub` → `api.kino.watch`; UNVERIFIED, likely wrong). Device-code `POST kino.watch/api/oauth2/device` (public xbmc client) returns `verification_uri: https://kino.watch/device`; that page redirects to `/user/login` when signed out. The mirrors are UNVERIFIED for authenticated use — never send the owner's token to them.
 - Auth: `Authorization: Bearer <access_token>` on every `/v1` call.
 - Mutations are mostly POST with form-urlencoded body; many watching endpoints are GET even when they mutate.
 - 429 can occur: wait ~3-5 s, retry up to 2-3 times [kodi]. 401 = token expired: refresh once, retry once.
@@ -30,7 +31,7 @@ All OAuth calls are `POST`, params can go in query string or form body [kodi use
 
 1. Get device code
    `POST /oauth2/device` params `grant_type=device_code`, `client_id`, `client_secret`
-   -> 200 `{code, user_code, verification_uri:"https://kino.pub/device", expires_in:8600, interval:5}`
+   -> 200 `{code, user_code, verification_uri:"https://kino.watch/device" (was kino.pub/device before the rename), expires_in:8600, interval:5}`
    Show `user_code` + `verification_uri`. Kodi gives up after 5 min of polling.
 2. Poll (every `interval` s, never faster)
    `POST /oauth2/device` params `grant_type=device_token`, `client_id`, `client_secret`, `code=<code>`

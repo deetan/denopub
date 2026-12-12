@@ -20,13 +20,13 @@ import dev.dt.kinopub.ui.theme.K
 import kotlinx.coroutines.delay
 
 /**
- * Device-code login: the TV shows a code, you enter it at kino.pub/device on the phone/Mac.
+ * Device-code login: the TV shows a code, you enter it at kino.watch/device on the phone/Mac.
  * Your password never touches this app.
  */
 @Composable
 fun AuthScreen(c: AppContainer, onDone: () -> Unit) {
     var userCode by remember { mutableStateOf<String?>(null) }
-    var uri by remember { mutableStateOf("kino.pub/device") }
+    var uri by remember { mutableStateOf("kino.watch/device") }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -60,7 +60,7 @@ fun AuthScreen(c: AppContainer, onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Войти в kino.pub", style = MaterialTheme.typography.headlineSmall, color = K.text)
+        Text("Войти в kino.watch", style = MaterialTheme.typography.headlineSmall, color = K.text)
         Text("Откройте $uri и введите код", style = MaterialTheme.typography.titleMedium, color = K.muted)
         Text(
             userCode ?: "······",

@@ -19,7 +19,7 @@ class ApiException(val code: Int, message: String) : IOException(message)
 class NotAuthorizedException : IOException("Not authorized")
 
 /**
- * Thin hand-written client for api.service-kp.com. No Retrofit: the API is small and
+ * Thin hand-written client for the kino.watch API (kino.watch/api). No Retrofit: the API is small and
  * hand-rolled calls keep token refresh and query params explicit.
  */
 class KinopubApi(
@@ -197,8 +197,8 @@ class KinopubApi(
             if (code == 401) throw NotAuthorizedException()
             // An HTML page instead of JSON = kino.pub's web server is down or mid-maintenance (seen
             // 2026-11-08: nginx "404 Not Found" on the token refresh). Never show raw HTML.
-            if (text.trimStart().startsWith("<") || code in 500..599) throw ApiException(code, "kino.pub не отвечает (HTTP $code), попробуйте позже")
-            if (code == 429) throw ApiException(429, "kino.pub: слишком много запросов, попробуйте через минуту")
+            if (text.trimStart().startsWith("<") || code in 500..599) throw ApiException(code, "kino.watch не отвечает (HTTP $code), попробуйте позже")
+            if (code == 429) throw ApiException(429, "kino.watch: слишком много запросов, попробуйте через минуту")
             if (code !in 200..299 && !allowErrorBody) throw ApiException(code, text.take(300))
             if (T::class == Unit::class) Unit as T else json.decodeFromString<T>(text)
         }
@@ -267,8 +267,9 @@ class KinopubApi(
         suspend fun <T> background(block: suspend kotlinx.coroutines.CoroutineScope.() -> T): T =
             withContext(Background, block)
 
-        // kino.pub moved to kino.watch (2026-11): api.service-kp.com stopped answering, while
-        // kino.watch serves the same API under /api (same errors, same tokens).
+        // kino.pub moved to kino.watch (2026-11); kino.watch serves the same API under /api (same
+        // errors, same tokens). api.service-kp.com and the mirrors share its backend and fail in
+        // step with it (502s, 2026-12-12), so there is no fallback host. See docs/kinopub-api.md.
         const val API_URL = "https://kino.watch/api/v1/"
         const val OAUTH_URL = "https://kino.watch/api/oauth2/device"
         const val TOKEN_URL = "https://kino.watch/api/oauth2/token"

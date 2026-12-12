@@ -93,7 +93,7 @@ function find(id: number, season: number | null, video: number | null): Video[] 
 function route(method: string, path: string, q: Record<string, string>, body: Record<string, string>): unknown {
   const n = (k: string) => (q[k] != null ? Number(q[k]) : body[k] != null ? Number(body[k]) : null);
   if (path === 'oauth2/device') {
-    if (body.grant_type === 'device_code') return { code: 'dev', user_code: 'FIXTURE', verification_uri: 'https://kino.pub/device', interval: 5, expires_in: 300 };
+    if (body.grant_type === 'device_code') return { code: 'dev', user_code: 'FIXTURE', verification_uri: 'https://kino.watch/device', interval: 5, expires_in: 300 };
     return { access_token: 'fixture', refresh_token: 'fixture', expires_in: 3600 };
   }
   if (path === 'oauth2/token') return { access_token: 'fixture', refresh_token: 'fixture', expires_in: 3600 };

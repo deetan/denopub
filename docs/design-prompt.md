@@ -53,7 +53,7 @@ episode list where each row shows `3. Title`, status (`просмотрено �
 мин из 58` with a mini progress bar / duration). The resume episode is highlighted.
 
 ## Screen 4: Login
-Centered: "Войти в kino.pub", "Откройте kino.pub/device и введите код", the code in very large
+Centered: "Войти в kino.watch", "Откройте kino.watch/device и введите код", the code in very large
 spaced monospace digits in accent color.
 
 ## Deliver

@@ -2,7 +2,7 @@
 
 A web-app port of denopub for the owner's 2019 Samsung **UE43RU7402UXXH** (Tizen 5.0, Chromium 63
 engine, 4K panel, app canvas 1920×1080). Samsung TVs can't run Android APKs, so this is a
-separate TypeScript app, packaged as a Tizen `.wgt` and side-loaded over Wi-Fi. kino.pub stays
+separate TypeScript app, packaged as a Tizen `.wgt` and side-loaded over Wi-Fi. kino.watch (formerly kino.pub) stays
 the source of truth, exactly as on Android.
 
 | Folder | What |
@@ -69,7 +69,7 @@ the `.pw` file.
 
 - Spike: `tizen/spike/deploy.sh [tv-ip]` — package, sign, install, launch.
 - Natapub: `tizen/natapub/deploy.sh [tv-ip]` — build, package, sign, install, launch. Details in
-  `natapub/README.md`. A fresh install shows a device code: enter it at kino.pub/device.
+  `natapub/README.md`. A fresh install shows a device code: enter it at kino.watch/device.
 
 Logs: both apps POST log lines to `http://<mac>:8765/log` when a sink is listening:
 `python3 tizen/tools/logsink.py /tmp/tv.log` then `tail -f /tmp/tv.log`. Without the sink the

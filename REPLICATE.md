@@ -1,7 +1,7 @@
 # REPLICATE — make your own copy of denopub for another TV
 
 **For an agent told "take everything from here and do the same".** This repo is a complete,
-working Android TV client for kino.pub. To give someone else the same app, **fork the source and
+working Android TV client for kino.watch (formerly kino.pub). To give someone else the same app, **fork the source and
 rebrand it** — don't rewrite it. Everything below is the checklist; the rest of the repo
 (`CLAUDE.md`, `README.md`, `HANDOFF.md`, `docs/kinopub-api.md`) explains how it works.
 
@@ -66,7 +66,7 @@ showing only intentional references (credits, the kinopub API name).
 |---|---|---|
 | **IMDb rating** (rate dialog after a movie, «Оценить на IMDb» on the title card) | `data/api/ImdbRater.kt` (`USER = "ur0218725"`, `BASE = tanaev.dev/movies`), `ui/common/RateDialog.kt`, `PlayerController.offerRating`, `DetailsScreen` (rating button, `myRating`) | **Remove.** It reads and writes *denopub owner's* IMDb account through his private server. Never point a copy at it. Delete the button, the `offerRating` call and the rater from `AppContainer`. |
 | IMDb plot + trailers | `data/api/ImdbClient.kt` | Keep — public, no account. |
-| kino.pub client creds | `KinopubApi.kt` `client_id = "xbmc"` | Keep — the Kodi plugin's public creds. The new person logs in with **their own** kino.pub account (device code on kino.pub/device). |
+| kino.pub client creds | `KinopubApi.kt` `client_id = "xbmc"` | Keep — the Kodi plugin's public creds. The new person logs in with **their own** kino.pub account (device code on kino.watch/device). |
 | Wishlist folder name | `Repository.WISHLIST_TITLE = "Wishlist"` (also matches «Хочу посмотреть») | Keep; auto-created on first add. |
 | Sport row | `data/Sport.kt` (`lineup`), `ui/home/LivePreview.kt` | Keep if they watch sport; else hide the row in `HomeScreen`. Channels come from *their* kino.pub `/v1/tv`, so the lineup may need trimming. |
 | WakeService / WatchNext | `system/` | Keep inert (both are dead ends on Google TV, see docs/gotchas.md). |

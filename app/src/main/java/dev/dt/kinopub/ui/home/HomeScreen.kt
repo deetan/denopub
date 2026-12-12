@@ -220,7 +220,7 @@ fun HomeScreen(
             MenuAction(if (e.isSerial) "Отметить весь сериал просмотренным" else "Отметить просмотренным") {
                 watchedThenRate(e.itemId)
             },
-            MenuAction("Убрать из «Продолжить»", "очистить историю на kino.pub") { vm.removeFromContinue(e.itemId) },
+            MenuAction("Убрать из «Продолжить»", "очистить историю на kino.watch") { vm.removeFromContinue(e.itemId) },
             MenuAction("Добавить в вишлист") { vm.setWishlisted(e.itemId, true) },
             MenuAction("Списки…") { listsMenu(e.itemId, splitTitle(e.title).first) },
         )

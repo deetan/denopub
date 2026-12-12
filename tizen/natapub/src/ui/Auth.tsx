@@ -6,10 +6,10 @@ import { S } from './strings';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Device-code login (AuthScreen.kt): the TV shows a code, the owner enters it at kino.pub/device. */
+/** Device-code login (AuthScreen.kt): the TV shows a code, the owner enters it at kino.watch/device. */
 export function Auth({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState<string | null>(null);
-  const [uri, setUri] = useState('kino.pub/device');
+  const [uri, setUri] = useState('kino.watch/device');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
