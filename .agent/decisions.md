@@ -285,3 +285,11 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: "сделай чтобы более агрессивно фейдилась - типа 100 сверху, а уже под контент и кнопки - сильно менее заметно".
 - Implementer choice (owner may overrule): POSTs are not retried (a 502 may hide an applied toggle).
 - Not yet seen on the TV (it went offline mid-deploy): new fade, «Обновить до …», a full Continue load.
+
+## 2026-12-13 — Progress is local-first; kino.watch is the backup
+- Owner: "давай переключимся с Киноватча… мы должны запоминать у себя позицию просмотренную… а Киноватч это
+  будет только бэкап… хотя бы, например, прогресс по каждому, прогресс просмотра."
+- Why: kino.watch outages lost positions (marktime 502/timeouts, 2026-12-13 «Фуриоса»).
+- So: local store is primary for positions (both apps); every save mirrored to kino.watch via a retrying
+  outbox; kino.watch only fills gaps or wins when its record is newer (another device). Continue keeps
+  working from local positions when kino.watch is down. Watched status and wishlist stay on kino.watch.
