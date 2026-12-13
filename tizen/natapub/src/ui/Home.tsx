@@ -175,6 +175,8 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
     if (loading.current) return;
     loading.current = true;
     const t0 = Date.now();
+    // The cards on screen move to the positions saved here at once (the reload can take a minute).
+    setData((cur) => (cur ? repo.withLocalPositions(cur) : cur));
     try {
       const d = await repo.home();
       good.gone = prefs.goodHidden(); // removed cards leave on a Home load

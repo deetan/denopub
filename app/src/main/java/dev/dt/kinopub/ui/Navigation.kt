@@ -50,7 +50,7 @@ fun KinoNavHost(c: AppContainer) {
         if (loggedIn != true) return@LaunchedEffect
         c.pendingPlay.value = null
         c.uiReady.value = true
-        runCatching { nav.navigate(Routes.player(t)) }
+        runCatching { nav.navigate(Routes.player(c.repository.freshTarget(t))) }
     }
     Box(Modifier.fillMaxSize().background(K.bg)) {
         val start = loggedIn

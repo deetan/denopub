@@ -81,8 +81,9 @@ class HomeViewModel(
 
     /** Called every time Home becomes visible: progress changes after each playback. */
     fun refresh() {
-        // Synchronous, so the screen never treats cached data as fresh.
-        _state.value = _state.value.copy(loading = true)
+        // Synchronous, so the screen never treats cached data as fresh. The cards on screen move to
+        // the positions saved here at once: the reload can take a minute while kino.watch struggles.
+        _state.value = _state.value.let { s -> s.copy(loading = true, data = s.data?.let { runCatching { repo.withLocalPositions(it) }.getOrDefault(it) }) }
         refreshGood()
         viewModelScope.launch {
             _state.value = runCatching { repo.home() }.fold(

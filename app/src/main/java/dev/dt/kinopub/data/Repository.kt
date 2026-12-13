@@ -179,6 +179,13 @@ class Repository(
         cacheJson.decodeFromString(HomeData.serializer(), homeCache.readText())
     }.getOrNull()?.let { h -> h.copy(continueWatching = h.continueWatching.mapNotNull { localOver(it) }) }
 
+    /** Home rows already on screen brought up to this TV's positions (Back from the player, before the reload lands). */
+    fun withLocalPositions(d: HomeData): HomeData = d.copy(continueWatching = d.continueWatching.mapNotNull { localOver(it) })
+
+    /** A deep link's resume point (Google TV row, frozen at its last sync) moved to this TV's newer save. */
+    fun freshTarget(t: ResumeTarget): ResumeTarget =
+        cachedHome()?.continueWatching?.firstOrNull { it.itemId == t.itemId }?.target ?: t
+
     /** A Continue card built earlier, brought up to this TV's newer positions (null = finished here since). */
     private fun localOver(e: ContinueEntry): ContinueEntry? = overlayEntry(e, positions.forItem(e.itemId), positions.title(e.itemId))
 

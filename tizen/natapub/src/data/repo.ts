@@ -102,6 +102,26 @@ export async function item(id: number, bg = false): Promise<Item> {
   return overlayItem(await kp.item(id, bg), positions.forItem(id));
 }
 
+/** Home rows already on screen brought up to this TV's positions (back from the player, before the reload lands). */
+export function withLocalPositions(d: HomeData): HomeData {
+  const cont: ContinueEntry[] = [];
+  d.continueWatching.forEach((e) => {
+    const o = overlayEntry(e);
+    if (o) cont.push(o);
+  });
+  return Object.assign({}, d, { continueWatching: cont });
+}
+
+/** A home bar tile's resume point from this TV alone (kino.watch down): the cached card, else the newest local save. */
+export function localTarget(itemId: number): ResumeTarget | null {
+  const h = cachedHome();
+  const e = h ? h.continueWatching.filter((x) => x.itemId === itemId)[0] : null;
+  if (e) return e.target;
+  const t = positions.title(itemId);
+  const l = t ? localEntry(t, positions.forItem(itemId), false) : null;
+  return l ? l.target : null;
+}
+
 /** Saved with a title's first local position, so its Continue card renders without kino.watch. */
 export const rememberTitle = (it: Item) => positions.putTitle(it);
 

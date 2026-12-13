@@ -25,12 +25,16 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   **Outbox**: `pending` records are the queue (latest per video by construction). `sendPosition` sends
   the record's current value under one `sendLock` (player and flush), success → acked; failure logs
   `marktime: queued <id> s<season>e<ep> t=<sec>`. `flushOutbox` (single-flight, oldest first) asks
-  `/watching` first and drops a record kino.watch has a newer change for, else re-sends and logs
+  `/watching` first and drops a record kino.watch has a newer change for (kino.watch stamps our own
+  marktime on receipt, so a sent record compares against its `ackMs`, not `atMs`), else re-sends and logs
   `marktime: flushed …`; it runs at app start (`AppContainer`), on every Home load, and after any 2xx
   (`KinopubApi.onSuccess` → `flushSoon`, ≥ 15 s apart). The end-of-episode watched toggle goes the same
   way (`saveWatched`) and marks the episode watched locally, so Continue advances even if kino.watch
   didn't take it. Manual watched toggles, «Убрать из «Продолжить»» and history clears drop the local
-  records. Tests: `PositionsTest`.
+  records. Back from the player: `HomeViewModel.refresh` moves the cards already on screen to the
+  local positions at once (`withLocalPositions`; the reload can take a minute in an outage); a Google
+  TV Watch Next deep link resumes from the cached card (`freshTarget`). Startup logs
+  `positions: N records, M pending, K titles`. Tests: `PositionsTest`.
 - **Home Continue = three rows**: Сериалы / Фильмы / Детям (`HomeData.continueSerials/Movies/Kids`).
   `Repository.continueWatching` builds candidates from: local `playedAt`/`startedAt` titles, then
   `/v1/history` (2 pages), subscribed serials (`watching/serials?subscribed=1`), unfinished movies

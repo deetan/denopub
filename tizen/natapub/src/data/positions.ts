@@ -4,6 +4,7 @@
 // video) and fills gaps (no local record, or kino.watch changed later — another device).
 import type { Item, Video, WatchingInfo, WatchingVideo } from '../api/models';
 import { isSerial } from '../api/models';
+import { log } from '../log';
 
 /** The last position saved here for one video. pending = kino.watch has not accepted it (the outbox). */
 export interface LocalPosition {
@@ -15,6 +16,8 @@ export interface LocalPosition {
   atMs: number;
   pending: boolean;
   watched: boolean;
+  /** When kino.watch accepted it (0 = not yet): it stamps `updated` on receipt, after atMs. */
+  ackMs?: number;
 }
 
 /** What a Continue card needs without kino.watch; saved when a title is played here. */
@@ -42,9 +45,12 @@ function load(): Store {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     store = raw && raw.positions ? raw : { positions: [], titles: [] };
   } catch (e) {
+    log('positions: could not read:', (e as Error).message);
     store = { positions: [], titles: [] };
   }
-  return store as Store;
+  const s = store as Store;
+  log('positions:', s.positions.length, 'records,', s.positions.filter((p) => p.pending).length, 'pending,', s.titles.length, 'titles');
+  return s;
 }
 
 function persist(): void {
@@ -60,7 +66,7 @@ function persist(): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch (e) {
-    /* quota: ignore */
+    log('positions: could not write:', (e as Error).message); // quota
   }
 }
 
@@ -109,6 +115,7 @@ export const positions = {
     const cur = positions.get(sent.itemId, sent.season, sent.episode);
     if (!cur || cur.atMs !== sent.atMs || !cur.pending) return;
     cur.pending = false;
+    cur.ackMs = Date.now();
     persist();
   },
   removeIfSame(p: LocalPosition): void {
@@ -124,8 +131,12 @@ export const positions = {
   },
 };
 
-/** Local wins unless kino.watch changed that video later (updated, unix s). No timestamp: local wins. */
-export const beats = (p: LocalPosition, updatedSec: number | null | undefined) => updatedSec == null || p.atMs > updatedSec * 1000;
+/**
+ * Local wins unless kino.watch changed that video later (updated, unix s); for a sent record "later"
+ * means after kino.watch accepted it (it stamps our own marktime on receipt). No timestamp: local wins.
+ */
+export const beats = (p: LocalPosition, updatedSec: number | null | undefined) =>
+  updatedSec == null || updatedSec * 1000 <= Math.max(p.atMs, p.ackMs || 0);
 
 /** /watching with this TV's positions laid over it where they are newer. */
 export function overlayWatching(info: WatchingInfo, local: LocalPosition[]): WatchingInfo {

@@ -120,6 +120,17 @@ class PositionsTest {
         assertEquals(600, repo.item(102502).videos.single().watching!!.time)
     }
 
+    @Test fun sentRecord_staysPrimary_whenKinoWatchStampsItsOwnReceipt() = runTest {
+        furiosa(updatedMs = NOW_MS - DAY_MS)
+        clock = NOW_MS + 400
+        repo.savePosition(102502, null, 1, 780, 8880)
+        clock += 1_000 // the send takes a moment; kino.watch stamps `updated` on receipt, after the save
+        assertTrue(repo.sendPosition(102502, null, 1))
+        api.watchingInfo[102502] = moviePart(status = 0, time = 780, updatedSec = (NOW_MS + 900) / 1000)
+        assertEquals(780, repo.continueWatching().single().target.startSec)
+        assertTrue(repo.positions.get(102502, null, 1) != null) // not dropped as "kino.watch is newer"
+    }
+
     @Test fun noLocalRecord_kinoWatchFillsTheGap() = runTest {
         furiosa()
         assertEquals(600, repo.continueWatching().single().target.startSec)

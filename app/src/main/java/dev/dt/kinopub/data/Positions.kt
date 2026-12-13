@@ -24,6 +24,8 @@ data class LocalPosition(
     val atMs: Long,
     val pending: Boolean = true,
     val watched: Boolean = false,
+    /** When kino.watch accepted it (0 = not yet): kino.watch stamps `updated` on receipt, after [atMs]. */
+    val ackMs: Long = 0,
 ) {
     val key: String get() = key(itemId, season, episode)
     val label: String get() = "$itemId s${season ?: 0}e$episode t=$sec" + if (watched) " watched" else ""
@@ -67,11 +69,16 @@ class PositionStore(private val file: java.io.File, private val now: () -> Long)
     private val titles = LinkedHashMap<Long, LocalTitle>()
 
     init {
-        runCatching { json.decodeFromString(PositionFile.serializer(), file.readText()) }.getOrNull()?.let { f ->
-            f.positions.forEach { map[it.key] = it }
-            f.titles.forEach { titles[it.itemId] = it }
-        }
+        if (file.exists()) runCatching { json.decodeFromString(PositionFile.serializer(), file.readText()) }
+            .onFailure { log("positions: could not read ${file.name}: ${it.message?.take(160)}") }
+            .getOrNull()?.let { f ->
+                f.positions.forEach { map[it.key] = it }
+                f.titles.forEach { titles[it.itemId] = it }
+            }
+        log("positions: ${map.size} records, ${map.values.count { it.pending }} pending, ${titles.size} titles")
     }
+
+    private fun log(msg: String) { runCatching { android.util.Log.i("denopub", msg) } } // JVM tests: no Log
 
     @Synchronized fun get(itemId: Long, season: Int?, episode: Int): LocalPosition? = map[LocalPosition.key(itemId, season, episode)]
     @Synchronized fun forItem(itemId: Long): List<LocalPosition> = map.values.filter { it.itemId == itemId }
@@ -101,7 +108,7 @@ class PositionStore(private val file: java.io.File, private val now: () -> Long)
     @Synchronized fun acked(sent: LocalPosition) {
         val cur = map[sent.key] ?: return
         if (cur.atMs != sent.atMs || !cur.pending) return
-        map[sent.key] = cur.copy(pending = false)
+        map[sent.key] = cur.copy(pending = false, ackMs = now())
         persist()
     }
 
@@ -134,7 +141,7 @@ class PositionStore(private val file: java.io.File, private val now: () -> Long)
             val tmp = java.io.File(file.path + ".tmp")
             tmp.writeText(json.encodeToString(PositionFile.serializer(), PositionFile(map.values.toList(), titles.values.toList())))
             if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
-        }
+        }.onFailure { log("positions: could not write ${file.name}: ${it.message?.take(160)}") }
     }
 
     companion object {
@@ -146,9 +153,10 @@ class PositionStore(private val file: java.io.File, private val now: () -> Long)
 
 /**
  * The local record wins unless kino.watch changed that video later ([updatedSec], unix seconds;
- * another device). kino.watch with no timestamp: local wins.
+ * another device). kino.watch with no timestamp: local wins. kino.watch stamps our own marktime on
+ * receipt, so for a sent record "later" means after it was accepted ([LocalPosition.ackMs]).
  */
-internal fun LocalPosition.beats(updatedSec: Long?): Boolean = updatedSec == null || atMs > updatedSec * 1000
+internal fun LocalPosition.beats(updatedSec: Long?): Boolean = updatedSec == null || updatedSec * 1000 <= maxOf(atMs, ackMs)
 
 private fun LocalPosition.applyTo(v: WatchingVideo): WatchingVideo =
     v.copy(time = if (watched) 0 else sec, status = if (watched) 1 else 0, updated = atMs / 1000,

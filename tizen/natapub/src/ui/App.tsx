@@ -74,7 +74,8 @@ export function App() {
         const t = l.target;
         const late = new Promise<null>((ok) => window.setTimeout(() => ok(null), 4000));
         Promise.race([repo.resumeFor(t.itemId).catch(() => null), late]).then((fresh) => {
-          const target = fresh || t;
+          // kino.watch down: this TV's own record (local-first), else the tile's.
+          const target = fresh || repo.localTarget(t.itemId) || t;
           log('deep link: play', target.itemId, 'S' + target.season + 'E' + target.episode, 'from', target.startSec, 's',
             fresh ? '(kino.pub now; tile had S' + t.season + 'E' + t.episode + ' ' + t.startSec + ' s)' : '(as on the tile)');
           setArt(false);
