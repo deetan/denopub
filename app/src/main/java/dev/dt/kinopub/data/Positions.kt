@@ -154,9 +154,14 @@ class PositionStore(private val file: java.io.File, private val now: () -> Long)
 /**
  * The local record wins unless kino.watch changed that video later ([updatedSec], unix seconds;
  * another device). kino.watch with no timestamp: local wins. kino.watch stamps our own marktime on
- * receipt, so for a sent record "later" means after it was accepted ([LocalPosition.ackMs]).
+ * receipt, so for a sent record "later" means after it was accepted ([LocalPosition.ackMs]), and the
+ * TV's clock may lag kino.watch's: only a change more than [CLOCK_SLACK_MS] later counts (first TV
+ * run 2026-12-13 dropped live saves of the film being watched without it).
  */
-internal fun LocalPosition.beats(updatedSec: Long?): Boolean = updatedSec == null || updatedSec * 1000 <= maxOf(atMs, ackMs)
+internal fun LocalPosition.beats(updatedSec: Long?): Boolean =
+    updatedSec == null || updatedSec * 1000 <= maxOf(atMs, ackMs) + CLOCK_SLACK_MS
+
+internal const val CLOCK_SLACK_MS = 120_000L
 
 private fun LocalPosition.applyTo(v: WatchingVideo): WatchingVideo =
     v.copy(time = if (watched) 0 else sec, status = if (watched) 1 else 0, updated = atMs / 1000,

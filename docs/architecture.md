@@ -26,7 +26,9 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   the record's current value under one `sendLock` (player and flush), success → acked; failure logs
   `marktime: queued <id> s<season>e<ep> t=<sec>`. `flushOutbox` (single-flight, oldest first) asks
   `/watching` first and drops a record kino.watch has a newer change for (kino.watch stamps our own
-  marktime on receipt, so a sent record compares against its `ackMs`, not `atMs`), else re-sends and logs
+  marktime on receipt, so a sent record compares against its `ackMs`, not `atMs`; 2 min of clock slack;
+  the check runs under `sendLock` on the record as it is now — a stale snapshot raced the player's
+  own send on the first TV run and dropped live saves), else re-sends and logs
   `marktime: flushed …`; it runs at app start (`AppContainer`), on every Home load, and after any 2xx
   (`KinopubApi.onSuccess` → `flushSoon`, ≥ 15 s apart). The end-of-episode watched toggle goes the same
   way (`saveWatched`) and marks the episode watched locally, so Continue advances even if kino.watch

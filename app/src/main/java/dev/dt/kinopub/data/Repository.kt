@@ -669,16 +669,22 @@ class Repository(
         if (!flushLock.tryLock()) return
         try {
             lastFlushTry = now()
-            for (p in positions.pending()) {
-                val info = try { api.watching(p.itemId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return }
-                val v = if (p.season == null) info.videos.firstOrNull { it.number == p.episode }
-                    else info.seasons.firstOrNull { it.number == p.season }?.episodes?.firstOrNull { it.number == p.episode }
-                if (v != null && !p.beats(v.updated)) {
-                    android.util.Log.i("denopub", "marktime: dropped ${p.label} (kino.watch has a newer change)")
-                    positions.removeIfSame(p)
-                    continue
+            for (queued in positions.pending()) {
+                // Check and send under the send lock, on the record as it is now: the player may have
+                // sent (and kino.watch stamped) it meanwhile — a stale snapshot then looked "older".
+                val ok = sendLock.withLock {
+                    val p = positions.get(queued.itemId, queued.season, queued.episode)?.takeIf { it.pending } ?: return@withLock true
+                    val info = try { api.watching(p.itemId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return@withLock false }
+                    val v = if (p.season == null) info.videos.firstOrNull { it.number == p.episode }
+                        else info.seasons.firstOrNull { it.number == p.season }?.episodes?.firstOrNull { it.number == p.episode }
+                    if (v != null && !p.beats(v.updated)) {
+                        android.util.Log.i("denopub", "marktime: dropped ${p.label} (kino.watch has a newer change)")
+                        positions.removeIfSame(p)
+                        return@withLock true
+                    }
+                    sendLocked(p.itemId, p.season, p.episode, flushing = true)
                 }
-                if (!sendLock.withLock { sendLocked(p.itemId, p.season, p.episode, flushing = true) }) return
+                if (!ok) return
             }
         } finally {
             flushLock.unlock()

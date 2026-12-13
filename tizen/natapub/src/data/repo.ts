@@ -184,21 +184,27 @@ export async function flushOutbox(): Promise<void> {
   flushing = true;
   lastFlushTry = Date.now();
   try {
-    for (const p of positions.pending()) {
-      let info: WatchingInfo;
-      try {
-        info = await kp.watching(p.itemId, true);
-      } catch (e) {
-        return;
-      }
-      const v = p.season == null ? info.videos.filter((x) => x.number === p.episode)[0]
-        : ((info.seasons.filter((s) => s.number === p.season)[0] || { episodes: [] as WatchingVideo[] }).episodes.filter((x) => x.number === p.episode)[0]);
-      if (v && !beats(p, v.updated)) {
-        log('marktime: dropped', label(p), '(kino.watch has a newer change)');
-        positions.removeIfSame(p);
-        continue;
-      }
-      if (!(await serial(() => sendNow(p.itemId, p.season, p.episode, true)))) return;
+    for (const queued of positions.pending()) {
+      // Check and send in the send queue, on the record as it is now (the player may have sent it meanwhile).
+      const ok = await serial(async () => {
+        const p = positions.get(queued.itemId, queued.season, queued.episode);
+        if (!p || !p.pending) return true;
+        let info: WatchingInfo;
+        try {
+          info = await kp.watching(p.itemId, true);
+        } catch (e) {
+          return false;
+        }
+        const v = p.season == null ? info.videos.filter((x) => x.number === p.episode)[0]
+          : ((info.seasons.filter((s) => s.number === p.season)[0] || { episodes: [] as WatchingVideo[] }).episodes.filter((x) => x.number === p.episode)[0]);
+        if (v && !beats(p, v.updated)) {
+          log('marktime: dropped', label(p), '(kino.watch has a newer change)');
+          positions.removeIfSame(p);
+          return true;
+        }
+        return sendNow(p.itemId, p.season, p.episode, true);
+      });
+      if (!ok) return;
     }
   } finally {
     flushing = false;

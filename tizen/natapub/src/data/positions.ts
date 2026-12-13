@@ -133,10 +133,11 @@ export const positions = {
 
 /**
  * Local wins unless kino.watch changed that video later (updated, unix s); for a sent record "later"
- * means after kino.watch accepted it (it stamps our own marktime on receipt). No timestamp: local wins.
+ * means after kino.watch accepted it (it stamps our own marktime on receipt), and the TV clock may lag
+ * kino.watch's: only a change more than 2 min later counts. No timestamp: local wins.
  */
 export const beats = (p: LocalPosition, updatedSec: number | null | undefined) =>
-  updatedSec == null || updatedSec * 1000 <= Math.max(p.atMs, p.ackMs || 0);
+  updatedSec == null || updatedSec * 1000 <= Math.max(p.atMs, p.ackMs || 0) + 120000;
 
 /** /watching with this TV's positions laid over it where they are newer. */
 export function overlayWatching(info: WatchingInfo, local: LocalPosition[]): WatchingInfo {

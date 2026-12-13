@@ -83,6 +83,18 @@ class PositionsTest {
         assertNull(repo.positions.get(102502, null, 1))
     }
 
+    /** First TV run: the TV clock lags kino.watch's, its stamp of our own last save looked "newer". */
+    @Test fun outbox_aSlightlyLaterRemoteStamp_isClockSkew_notAnotherDevice() = runTest {
+        furiosa(updatedMs = NOW_MS - DAY_MS)
+        api.markTimeFails = true
+        repo.savePosition(102502, null, 1, 780)
+        repo.sendPosition(102502, null, 1)
+        api.watchingInfo[102502] = moviePart(status = 0, time = 700, updatedSec = (NOW_MS + 30_000) / 1000)
+        api.markTimeFails = false
+        repo.flushOutbox()
+        assertEquals(listOf("102502 s0e1 t=780"), api.marks.toList())
+    }
+
     @Test fun endOfEpisodeWatched_goesThroughTheOutbox() = runTest {
         api.markTimeFails = true
         repo.saveWatched(5, 1, 3)
