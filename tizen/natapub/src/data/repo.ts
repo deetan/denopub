@@ -1,9 +1,12 @@
-// Port of data/Repository.kt: kino.pub is the source of truth; local stamps only fill its gaps.
-import { kp } from '../api/kinopub';
+// Port of data/Repository.kt. Progress is local-first with kino.watch as its backup (positions.ts,
+// owner 2026-12-13); watched status and the wishlist live on kino.watch.
+import { apiEvents, kp } from '../api/kinopub';
 import { isSerial } from '../api/models';
 import type { HistoryEntry, Item, Video, WatchingInfo, WatchingVideo } from '../api/models';
 import { log } from '../log';
 import { prefs } from './prefs';
+import { beats, label, overlayItem, overlayWatching, positions } from './positions';
+import type { LocalPosition, LocalTitle } from './positions';
 
 export interface ResumeTarget {
   itemId: number;
@@ -80,7 +83,179 @@ function concat<T>(lists: T[][]): T[] {
 }
 
 export function cachedHome(): HomeData | null {
-  return prefs.cache<HomeData>('home');
+  const h = prefs.cache<HomeData>('home');
+  if (!h) return h;
+  const cont: ContinueEntry[] = [];
+  h.continueWatching.forEach((e) => {
+    const o = overlayEntry(e);
+    if (o) cont.push(o);
+  });
+  return Object.assign({}, h, { continueWatching: cont });
+}
+
+// ---------- progress: local first, kino.watch as backup (outbox) ----------
+
+const LOCAL_CONTINUE_MS = 120 * 24 * 3600 * 1000;
+
+/** The item with this TV's positions over kino.watch's (title card, player): local-first. */
+export async function item(id: number, bg = false): Promise<Item> {
+  return overlayItem(await kp.item(id, bg), positions.forItem(id));
+}
+
+/** Saved with a title's first local position, so its Continue card renders without kino.watch. */
+export const rememberTitle = (it: Item) => positions.putTitle(it);
+
+/** The player's save: on the TV at once, pending until sendPosition. */
+export function savePosition(itemId: number, season: number | null, episode: number, sec: number, durationSec: number): void {
+  positions.put({ itemId, season, episode, sec, durationSec, atMs: Date.now(), pending: true, watched: false });
+}
+
+/** Played to the end: the watched toggle, kept like a position until kino.watch takes it. */
+export function saveWatched(itemId: number, season: number | null, episode: number): void {
+  positions.put({ itemId, season, episode, sec: 0, durationSec: 0, atMs: Date.now(), pending: true, watched: true });
+}
+
+// Every progress send (player and outbox) goes out one at a time, so an old one can't land last.
+let sending: Promise<unknown> = Promise.resolve();
+function serial<T>(f: () => Promise<T>): Promise<T> {
+  const r = sending.then(f, f);
+  sending = r.catch(() => undefined);
+  return r;
+}
+
+async function sendNow(itemId: number, season: number | null, episode: number, flushing: boolean): Promise<boolean> {
+  const p = positions.get(itemId, season, episode);
+  if (!p || !p.pending) return true;
+  try {
+    if (p.watched) await kp.setWatched(itemId, true, season, episode);
+    else await kp.markTime(itemId, episode, p.sec, season);
+    positions.acked(p);
+    if (flushing) log('marktime: flushed', label(p));
+    return true;
+  } catch (e) {
+    log('marktime: queued', label(p), '(' + ((e as Error).message || '').substr(0, 120) + ')');
+    return false;
+  }
+}
+
+/** Sends a video's current local record (the newest by now); a failure leaves it in the outbox. */
+export async function sendPosition(itemId: number, season: number | null, episode: number): Promise<boolean> {
+  const ok = await serial(() => sendNow(itemId, season, episode, false));
+  if (ok) flushSoon();
+  return ok;
+}
+
+let flushing = false;
+let lastFlushTry = 0;
+
+/** After any successful kino.watch call: flush, at most every 15 s. */
+export function flushSoon(): void {
+  if (flushing || !positions.hasPending() || Date.now() - lastFlushTry < 15000) return;
+  flushOutbox().catch(() => undefined);
+}
+
+/**
+ * Re-sends every unsent position, oldest first. Asks /watching first: if kino.watch changed that
+ * video after the local save (another device), the local one is stale and dropped. Stops at the
+ * first failure. Single-flight; runs on app start, Home load and after a success.
+ */
+export async function flushOutbox(): Promise<void> {
+  if (flushing || !positions.hasPending()) return;
+  flushing = true;
+  lastFlushTry = Date.now();
+  try {
+    for (const p of positions.pending()) {
+      let info: WatchingInfo;
+      try {
+        info = await kp.watching(p.itemId, true);
+      } catch (e) {
+        return;
+      }
+      const v = p.season == null ? info.videos.filter((x) => x.number === p.episode)[0]
+        : ((info.seasons.filter((s) => s.number === p.season)[0] || { episodes: [] as WatchingVideo[] }).episodes.filter((x) => x.number === p.episode)[0]);
+      if (v && !beats(p, v.updated)) {
+        log('marktime: dropped', label(p), '(kino.watch has a newer change)');
+        positions.removeIfSame(p);
+        continue;
+      }
+      if (!(await serial(() => sendNow(p.itemId, p.season, p.episode, true)))) return;
+    }
+  } finally {
+    flushing = false;
+  }
+}
+
+apiEvents.onSuccess = flushSoon;
+
+/** /watching with this TV's positions over it; a local record kino.watch superseded is dropped. */
+function localOver(itemId: number, info: WatchingInfo): WatchingInfo {
+  const local = positions.forItem(itemId);
+  if (!local.length) return info;
+  const upd: Record<string, number | null | undefined> = {};
+  info.videos.forEach((v) => (upd['null:' + v.number] = v.updated));
+  info.seasons.forEach((s) => s.episodes.forEach((v) => (upd[s.number + ':' + v.number] = v.updated)));
+  local.forEach((p) => {
+    const k = p.season + ':' + p.episode;
+    if (k in upd && !beats(p, upd[k])) {
+      log('positions: kino.watch is newer for', label(p) + ', using it');
+      positions.removeIfSame(p);
+    }
+  });
+  return overlayWatching(info, positions.forItem(itemId));
+}
+
+/** A Continue card from this TV alone (kino.watch down): saved metadata + local positions. */
+function localEntry(t: LocalTitle, local: LocalPosition[], isKids: boolean): ContinueEntry | null {
+  if (!local.length || !t.videos.length) return null;
+  const wv = (v: LocalTitle['videos'][0], i: number): WatchingVideo => ({ id: i, number: v.number, time: 0, duration: v.duration, status: -1 });
+  let info: WatchingInfo;
+  if (t.isSerial || t.videos.some((v) => v.season != null)) {
+    const bySeason: Record<number, WatchingVideo[]> = {};
+    t.videos.forEach((v, i) => (bySeason[v.season == null ? 1 : v.season] = (bySeason[v.season == null ? 1 : v.season] || []).concat([wv(v, i)])));
+    info = { id: t.itemId, videos: [], seasons: Object.keys(bySeason).map(Number).sort((a, b) => a - b).map((n) => ({ number: n, episodes: bySeason[n] })) };
+  } else info = { id: t.itemId, videos: t.videos.map(wv), seasons: [] };
+  const it = { id: t.itemId, title: t.title, type: t.isSerial ? 'serial' : 'movie', posters: t.posterWide ? { wide: t.poster || undefined } : { big: t.poster || undefined } } as Item;
+  const e = resumeEntry(it, overlayWatching(info, local), 0, true, false);
+  if (!e) return null;
+  e.isKids = isKids;
+  e.lastActivityMs = maxOf(local.map((p) => p.atMs));
+  return e;
+}
+
+/** A card built earlier (cache, or kept for a failed check) brought up to newer local saves; null = finished here. */
+function overlayEntry(e: ContinueEntry): ContinueEntry | null {
+  const local = positions.forItem(e.itemId);
+  if (!local.length) return e;
+  const newest = local.reduce((a, b) => (b.atMs > a.atMs ? b : a));
+  if (newest.atMs <= (e.lastActivityMs || 0)) return e;
+  const t = positions.title(e.itemId);
+  if (t) {
+    const l = localEntry(t, local, e.isKids);
+    return l ? Object.assign(l, { newEpisodes: e.newEpisodes, title: e.title, poster: e.poster || l.poster, posterWide: e.poster ? e.posterWide : l.posterWide }) : null;
+  }
+  if (newest.watched) return e;
+  const sameVideo = newest.season === e.target.season && newest.episode === e.target.episode;
+  return Object.assign({}, e, {
+    target: { itemId: e.itemId, season: newest.season, episode: newest.episode, startSec: newest.sec },
+    durationSec: newest.durationSec > 0 ? newest.durationSec : sameVideo ? e.durationSec : 0,
+    lastActivityMs: newest.atMs,
+  });
+}
+
+/** Cards for titles played here recently that are not in [have]: Continue works while kino.watch is down. */
+function localContinue(have: Record<number, boolean>): ContinueEntry[] {
+  const cut = Date.now() - LOCAL_CONTINUE_MS;
+  const kids = prefs.kidsFlags();
+  const at = positions.lastAt();
+  const out: ContinueEntry[] = [];
+  Object.keys(at).map(Number).forEach((id) => {
+    if (at[id] < cut || have[id]) return;
+    const t = positions.title(id);
+    const e = t ? localEntry(t, positions.forItem(id), kids[id] === true) : null;
+    if (e) out.push(e);
+  });
+  if (out.length) log('continue:', out.length, 'from local positions:', out.map((e) => e.itemId + ':' + e.title.substr(0, 16)).join(', '));
+  return out;
 }
 
 /**
@@ -89,6 +264,13 @@ export function cachedHome(): HomeData | null {
  */
 export async function home(): Promise<HomeData> {
   const prev = cachedHome();
+  flushOutbox().catch(() => undefined); // unsent positions go out alongside the rows
+  // A failed Continue keeps the previous row (R6) plus titles played here since (local-first).
+  const prevCont = (prev ? prev.continueWatching : []).slice();
+  const have: Record<number, boolean> = {};
+  prevCont.forEach((e) => (have[e.itemId] = true));
+  localContinue(have).forEach((e) => prevCont.push(e));
+  prevCont.sort((a, b) => b.lastActivityMs - a.lastActivityMs);
   async function part<T>(old: T[] | undefined, load: () => Promise<T[]>, name: string): Promise<T[]> {
     try {
       const v = await load();
@@ -101,7 +283,7 @@ export async function home(): Promise<HomeData> {
   const simP = part(prev ? prev.similar : undefined, () => similarRecent(), 'similar');
   const listsP = part(prev ? prev.lists : undefined, () => otherLists(), 'lists');
   const r = await Promise.all([
-    part(prev ? prev.continueWatching : undefined, () => continueWatching(), 'continue'),
+    part(prevCont, () => continueWatching(), 'continue'),
     part(prev ? prev.wishlist : undefined, () => wishlist(), 'wishlist'),
     part(prev ? prev.freshMovies : undefined, () => kp.fresh('movie').then((x) => x.items || []), 'fresh movies'),
     part(prev ? prev.freshSerials : undefined, () => kp.fresh('serial').then((x) => x.items || []), 'fresh serials'),
@@ -328,7 +510,8 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
     if (now - startedAll[k] < 30 * DAY) started[k] = startedAll[k];
   });
   const played = prefs.playedAt();
-  const recency = (id: number) => Math.max(lastWatchedMs[id] || 0, started[id] || 0, played[id] || 0);
+  const localAt = positions.lastAt(); // local-first progress: the newest save on this TV counts too
+  const recency = (id: number) => Math.max(lastWatchedMs[id] || 0, started[id] || 0, played[id] || 0, localAt[id] || 0);
 
   const listed: Record<number, Item> = {};
   serials.forEach((s) => (listed[s.id] = { id: s.id, title: s.title, type: s.type, posters: s.posters }));
@@ -343,7 +526,8 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
     return true;
   };
   // Started / played titles first, so a fresh "Начал смотреть" is never cut by the limit.
-  const local = Object.keys(played).concat(Object.keys(started)).map(Number);
+  const local = Object.keys(played).concat(Object.keys(started))
+    .concat(Object.keys(localAt).filter((k) => now - localAt[+k] < LOCAL_CONTINUE_MS)).map(Number);
   for (const id of local) {
     if (candidates[id]) continue;
     const it = listed[id] || (await kp.item(id, true).catch(() => null));
@@ -366,12 +550,12 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
   const results = await Promise.all(order.slice(0, limit).map(async (id) => {
     const item = candidates[id];
     try {
-      const info = await kp.watching(id, true);
+      const info = localOver(id, await kp.watching(id, true));
       const updatedMs = maxOf(concat(info.seasons.map((s) => s.episodes)).concat(info.videos)
         .map((v) => (v.updated || 0) * 1000));
       updated[id] = updatedMs;
       const stale = midOnly[id] && now - updatedMs > MID_ONLY_MAX_AGE_MS;
-      const e = stale ? null : resumeEntry(item, info, newCounts[id] || 0, !!(started[id] || played[id]), !!midOnly[id]);
+      const e = stale ? null : resumeEntry(item, info, newCounts[id] || 0, !!(started[id] || played[id] || localAt[id]), !!midOnly[id]);
       if (!e) {
         log('continue: dropped', id, item.title, '(nothing to resume)');
         return null;
@@ -393,8 +577,16 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
     const have: Record<number, boolean> = {};
     list.forEach((e) => (have[e.itemId] = true));
     const prev = cachedHome();
-    const kept = (prev ? prev.continueWatching : []).filter((e) => failedIds.indexOf(e.itemId) >= 0 && !have[e.itemId])
-      .map((e) => Object.assign({}, e, { lastActivityMs: Math.max(e.lastActivityMs || 0, recency(e.itemId)) }));
+    // cachedHome() has already moved each card to a newer position saved on this TV.
+    const kept = (prev ? prev.continueWatching : []).filter((e) => failedIds.indexOf(e.itemId) >= 0 && !have[e.itemId]);
+    kept.forEach((e) => (have[e.itemId] = true));
+    // No previous card but played here: built from the local positions.
+    failedIds.filter((id) => !have[id]).forEach((id) => {
+      const t = positions.title(id);
+      const e = t ? localEntry(t, positions.forItem(id), kids[id] === true) : null;
+      if (e) kept.push(e);
+    });
+    kept.forEach((e) => (e.lastActivityMs = Math.max(e.lastActivityMs || 0, recency(e.itemId))));
     log('continue: kept', kept.length, 'previous entries for failed checks');
     kept.forEach((e) => list.push(e));
   }
@@ -411,7 +603,7 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
  * owner may have watched on in denopub since). Same rule as Continue, as if started here.
  */
 export async function resumeFor(itemId: number): Promise<ResumeTarget | null> {
-  const info = await kp.watching(itemId, true);
+  const info = localOver(itemId, await kp.watching(itemId, true));
   const e = resumeEntry({ id: itemId, title: '', posters: {} } as unknown as Item, info, 0, true, false);
   return e ? e.target : null;
 }
@@ -609,13 +801,20 @@ export function nextOf(item: Item, season: number | null, episode: number): [num
 
 // ---------- user actions (all written to kino.pub) ----------
 
-export const setEpisodeWatched = (id: number, season: number | null, episode: number, watched: boolean) =>
-  kp.setWatched(id, watched, season, episode);
+// A manual watched/unwatched or a history clear supersedes whatever position the TV kept.
+export const setEpisodeWatched = (id: number, season: number | null, episode: number, watched: boolean) => {
+  positions.remove(id, season, episode);
+  return kp.setWatched(id, watched, season, episode);
+};
 
-export const setSeasonWatched = (id: number, season: number, watched: boolean) => kp.setWatched(id, watched, season, null);
+export const setSeasonWatched = (id: number, season: number, watched: boolean) => {
+  positions.remove(id, season, null);
+  return kp.setWatched(id, watched, season, null);
+};
 
 /** Whole title: every season of a serial, every part of a movie. */
 export async function setItemWatched(item: Item, watched: boolean): Promise<void> {
+  positions.remove(item.id, null, null);
   if ((item.seasons || []).length) {
     for (const s of item.seasons || []) await kp.setWatched(item.id, watched, s.number, null);
   } else {
@@ -635,7 +834,10 @@ export async function setWatching(item: Item, on: boolean): Promise<boolean> {
   }
   const v = (item.videos || [])[0];
   if (on) await kp.markTime(item.id, v ? v.number : 1, 1, null);
-  else await kp.clearHistory(item.id);
+  else {
+    positions.remove(item.id, null, null);
+    await kp.clearHistory(item.id);
+  }
   return on;
 }
 
@@ -643,6 +845,7 @@ export async function setWatching(item: Item, on: boolean): Promise<boolean> {
 export async function removeFromContinue(id: number): Promise<void> {
   prefs.markStarted(id, false);
   prefs.markPlayed(id, false);
+  positions.remove(id, null, null);
   await kp.clearHistory(id);
   try {
     const item = await kp.item(id);

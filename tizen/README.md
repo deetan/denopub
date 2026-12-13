@@ -3,7 +3,7 @@
 A web-app port of denopub for the owner's 2019 Samsung **UE43RU7402UXXH** (Tizen 5.0, Chromium 63
 engine, 4K panel, app canvas 1920×1080). Samsung TVs can't run Android APKs, so this is a
 separate TypeScript app, packaged as a Tizen `.wgt` and side-loaded over Wi-Fi. kino.watch (formerly kino.pub) stays
-the source of truth, exactly as on Android.
+the source of truth for watched status and the wishlist; progress is local-first with kino.watch as backup, exactly as on Android.
 
 | Folder | What |
 |---|---|

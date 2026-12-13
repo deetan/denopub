@@ -1,7 +1,7 @@
 # Natapub
 
 denopub for the owner's Samsung TV: a Tizen web app that ports the Android TV app's Continue rows,
-wishlist, search, title card and player, with the same look. kino.watch (formerly kino.pub) stays the source of truth.
+wishlist, search, title card and player, with the same look. Progress is local-first (localStorage, `src/data/positions.ts`) with kino.watch as its backup (owner, 2026-12-13); watched status and the wishlist stay on kino.watch.
 
 **The interface is in English** (owner's call; denopub's is Russian). Every UI string, English
 plurals (`plural(n, 'episode')` → "1 episode" / "4 episodes") and duration formats live in one
@@ -178,7 +178,13 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   "Now" and focused, ✓ on watched, opened with the previous one at the left edge) above the track
   rows; ↑ from the episodes → the button row. Media ⏮ / ⏭ = previous / next episode;
   ↑ fine mode (0.5 → 1 → 2 → 5 s steps, sticky, ↓/Back resume). TrackChoice per title (and as the
-  default), re-applied on every episode. `marktime` every 30 s, on pause and on exit, serialized;
+  default), re-applied on every episode. Progress saved every 30 s, on pause, on exit and when the
+  app is hidden (`visibilitychange`: pause + save) — locally first (`data/positions.ts`, localStorage
+  `natapub.positions`: one record per video + the title's metadata for offline Continue cards), then
+  sent to kino.watch through an outbox (`repo.sendPosition` / `flushOutbox`, serialized, latest per
+  video; re-sent on start, Home load and after any 2xx; dropped if kino.watch's `updated` is newer).
+  Resume reads the local record first (`repo.item`, `resumeFor`, Continue); kino.watch fills gaps or
+  wins when it changed later. Logs `marktime: queued …` / `marktime: flushed …`;
   watched at the end or when switching episodes in the last 5 % / last minute; auto-advance across
   seasons. TV screensaver off while the player is open.
 - **Paintings screensaver** (Android `ArtShow` / `Art.kt` / `Weather.kt`, see the root `docs/screensaver.md`).

@@ -2,7 +2,6 @@
 // that may span several episodes; per-title TrackChoice; serialized progress writes.
 import type HlsType from 'hls.js';
 import type { Level, MediaPlaylist } from 'hls.js';
-import { kp } from '../api/kinopub';
 import type { AudioTrack, Item, MediaFile, Video } from '../api/models';
 import { prefs } from '../data/prefs';
 import type { TrackChoice } from '../data/prefs';
@@ -123,11 +122,20 @@ export class PlayerController {
       const err = video.error;
       if (!this.hls && err) this.setUi({ error: S.errorCode(err.code) });
     });
+    // App sent to the background (Home key, source switch, TV off): pause and save now.
+    document.addEventListener('visibilitychange', this.onVisibility);
     this.timer = window.setInterval(() => {
       if (!video.paused) this.saveProgress();
     }, 30000);
     this.init(start);
   }
+
+  private onVisibility = (): void => {
+    if (!document.hidden || this.destroyed) return;
+    log('player: app hidden, pausing and saving at', Math.floor(this.video.currentTime || 0), 's');
+    this.saveProgress(true);
+    this.video.pause();
+  };
 
   private setUi(p: Partial<PlayerUi>): void {
     this.ui = Object.assign({}, this.ui, p);
@@ -136,9 +144,10 @@ export class PlayerController {
 
   private async init(start: ResumeTarget): Promise<void> {
     try {
-      const it = await kp.item(start.itemId);
+      const it = await repo.item(start.itemId);
       if (this.destroyed) return;
       this.item = it;
+      repo.rememberTitle(it); // its Continue card can render without kino.watch
       this.choice = prefs.trackChoice(it.id) || {};
       // Playing counts as activity: the title jumps to the front of its Continue row.
       prefs.markPlayed(it.id);
@@ -346,7 +355,7 @@ export class PlayerController {
     if (this.inCredits()) {
       const done = this.current;
       this.savedSec[done.season + ':' + done.episode] = 0;
-      this.write(() => kp.setWatched(it.id, true, done.season, done.episode), 'watched (left in credits)');
+      this.markDone(it.id, done, 'watched (left in credits)');
     } else this.saveProgress();
     this.load({ itemId: it.id, season, episode, startSec: 0 }, this.resumeSec(season, v) * 1000);
   }
@@ -371,7 +380,7 @@ export class PlayerController {
     this.ended = true;
     const done = this.current;
     this.savedSec[done.season + ':' + done.episode] = 0;
-    this.write(() => kp.setWatched(it.id, true, done.season, done.episode), 'watched (ended)');
+    this.markDone(it.id, done, 'watched (ended)');
     const n = repo.nextOf(it, done.season, done.episode);
     if (!n) return;
     const v = repo.video(it, n[0], n[1]);
@@ -386,8 +395,18 @@ export class PlayerController {
     if (sec < (paused ? 1 : 5)) return;
     const t = this.current;
     this.savedSec[t.season + ':' + t.episode] = sec;
-    this.write(() => kp.markTime(it.id, t.episode, sec, t.season), 'marktime ' + sec);
+    // On the TV first (local-first progress); kino.watch gets it through the outbox, retried until it takes it.
+    const dur = this.video.duration;
+    repo.savePosition(it.id, t.season, t.episode, sec, dur > 0 && isFinite(dur) ? Math.floor(dur) : 0);
     prefs.markPlayed(it.id); // keeps "last watched" right even when kino.pub history lags
+    this.write(() => repo.sendPosition(it.id, t.season, t.episode), 'marktime ' + sec);
+  }
+
+  /** Finished (end, or left in the credits): watched locally at once, sent through the outbox. */
+  private markDone(itemId: number, done: ResumeTarget, what: string): void {
+    this.savedSec[done.season + ':' + done.episode] = 0;
+    repo.saveWatched(itemId, done.season, done.episode);
+    this.write(() => repo.sendPosition(itemId, done.season, done.episode), what);
   }
 
   /** Inside the episode's known credits, or (unknown credits) in its last 5 % / last minute. */
@@ -595,6 +614,7 @@ export class PlayerController {
   /** Leaving the player: last marktime, then tear down. */
   destroy(): void {
     this.saveProgress();
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.destroyed = true;
     clearInterval(this.timer);
     this.destroyHls();

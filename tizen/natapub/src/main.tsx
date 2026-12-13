@@ -4,6 +4,8 @@ import { installErrorHooks, log } from './log';
 import { platformInfo, registerKeys } from './platform';
 import { initDeepLinks } from './preview';
 import { App } from './ui/App';
+import { tokens } from './api/kinopub';
+import { flushOutbox } from './data/repo';
 import './ui/app.css';
 import { VERSION } from './version';
 
@@ -28,6 +30,10 @@ async function boot(): Promise<void> {
   initKeys();
   initDeepLinks(); // before App subscribes: a cold start's link waits for it
   render(<App />, document.getElementById('app') as HTMLElement);
+  // Progress kino.watch refused earlier (outage) goes out at start too (also on Home load and after any success).
+  setTimeout(() => {
+    if (tokens()) flushOutbox().catch(() => undefined);
+  }, 5000);
   // One-time diagnostics for the TV (no screen access from the Mac): zoom and the bundled font.
   setTimeout(() => {
     const app = document.getElementById('app') as HTMLElement;

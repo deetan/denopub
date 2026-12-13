@@ -72,8 +72,18 @@ class FakeKinopub : KinopubService {
         return watchingInfo[id] ?: WatchingInfo(id = id)
     }
     override suspend fun history(page: Int): List<HistoryEntry> { net(); return historyPages[page].orEmpty() }
-    override suspend fun markTime(id: Long, video: Int, timeSec: Int, season: Int?) = net()
-    override suspend fun setWatched(id: Long, watched: Boolean, season: Int?, video: Int?) = net()
+    /** Only progress writes fail (kino.watch 502 / timeout on marktime and toggle). */
+    @Volatile var markTimeFails = false
+    /** Accepted progress writes: "id s<season>e<video> t=<sec>" or "... watched". */
+    val marks = java.util.Collections.synchronizedList(mutableListOf<String>())
+    override suspend fun markTime(id: Long, video: Int, timeSec: Int, season: Int?) {
+        net(); if (markTimeFails) throw IOException("HTTP 502 on marktime")
+        marks += "$id s${season ?: 0}e$video t=$timeSec"
+    }
+    override suspend fun setWatched(id: Long, watched: Boolean, season: Int?, video: Int?) {
+        net(); if (markTimeFails) throw IOException("HTTP 502 on toggle")
+        marks += "$id s${season ?: 0}e$video ${if (watched) "watched" else "unwatched"}"
+    }
     override suspend fun toggleWatchlist(id: Long): Boolean { net(); return true }
     override suspend fun clearHistory(itemId: Long) = net()
 

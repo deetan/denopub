@@ -4,9 +4,33 @@ How the Android app works, module by module. Moved from `CLAUDE.md` ("Mental mod
 Sport row: [sport.md](sport.md). Paintings screensaver + weather band: [screensaver.md](screensaver.md).
 Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `tizen/natapub/README.md`.
 
-- **kino.watch (formerly kino.pub) is the source of truth** for progress, watched status and the wishlist. The TV
-  keeps only what the API has no slot for (`LocalPrefs`): per-title `TrackChoice`, wishlist
-  seen-set, kids/adult genre flags, and the recency stamps `startedAt` / `playedAt`.
+- **Progress is local-first, kino.watch is its backup** (owner, 2026-12-13: «мы должны запоминать у
+  себя позицию просмотра… а Киноватч это будет только бэкап»). **Watched status and the wishlist stay
+  on kino.watch (formerly kino.pub)**, the source of truth for them. Besides positions the TV keeps
+  what the API has no slot for (`LocalPrefs`): per-title `TrackChoice`, wishlist seen-set, kids/adult
+  genre flags, and the recency stamps `startedAt` / `playedAt`.
+- **Local positions + marktime outbox** (`data/Positions.kt` `PositionStore`, `filesDir/positions.json`,
+  in memory with a synchronous write-through): one `LocalPosition` per video (item + part, or season +
+  episode) with `sec`, `durationSec`, `atMs`, `pending`, `watched`; plus a `LocalTitle` (title, poster,
+  type, episode list with durations) saved when a title is played, so its Continue card renders
+  without kino.watch. **Read order**: the local record wins unless kino.watch changed that video
+  later (`/watching` `updated` > `atMs` — another device); then the local record is dropped and
+  kino.watch's time is used. `GET items/<id>` has no timestamps, so there local wins
+  (`Repository.item` → title card, episode stills, player `resumeSec`). No local record → kino.watch
+  fills the gap. Laid over: `/watching` before `resumeEntry` (`overlayWatching`), the item
+  (`overlayItem`), cached/kept Continue cards (`overlayEntry`, in `cachedHome()` — covers R6's kept
+  cards, the reported bug: «Фуриоса» kept its old card while `/watching` 502'd), and titles played here
+  in the last 120 days are Continue candidates and, when kino.watch fails, cards of their own
+  (`localContinue`, `localEntry` → same `resumeEntry` rule; R1 recency includes the newest local save).
+  **Outbox**: `pending` records are the queue (latest per video by construction). `sendPosition` sends
+  the record's current value under one `sendLock` (player and flush), success → acked; failure logs
+  `marktime: queued <id> s<season>e<ep> t=<sec>`. `flushOutbox` (single-flight, oldest first) asks
+  `/watching` first and drops a record kino.watch has a newer change for, else re-sends and logs
+  `marktime: flushed …`; it runs at app start (`AppContainer`), on every Home load, and after any 2xx
+  (`KinopubApi.onSuccess` → `flushSoon`, ≥ 15 s apart). The end-of-episode watched toggle goes the same
+  way (`saveWatched`) and marks the episode watched locally, so Continue advances even if kino.watch
+  didn't take it. Manual watched toggles, «Убрать из «Продолжить»» and history clears drop the local
+  records. Tests: `PositionsTest`.
 - **Home Continue = three rows**: Сериалы / Фильмы / Детям (`HomeData.continueSerials/Movies/Kids`).
   `Repository.continueWatching` builds candidates from: local `playedAt`/`startedAt` titles, then
   `/v1/history` (2 pages), subscribed serials (`watching/serials?subscribed=1`), unfinished movies
@@ -116,9 +140,12 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   group; overrides select the whole group; kino.pub `audios[]` metadata is matched by the "NN."
   prefix of the rendition NAME. Subtitles: sideloaded `SubtitleConfiguration`s, ordered
   remembered → RU → EN → rest. Picks are saved per title and re-applied on every episode.
-- **Progress**: `marktime` every 30 s, on pause and on exit (via `AppContainer.appScope`); a deliberate
-  pause writes even at 1 s (other saves skip the first 5 s). All progress writes go out one at a time
-  in order (`PlayerController.write`, a Mutex) so a late marktime can't overtake the watched toggle;
+- **Progress**: saved every 30 s, on pause, on exit (`onDispose`, `onCleared`) and when the app goes to
+  the background (`ON_STOP` observer in `PlayerScreen`: pause + save — Home button / TV off, where
+  neither of the others runs); a deliberate pause writes even at 1 s (other saves skip the first 5 s).
+  Each save is written locally first, synchronously (`Repository.savePosition`), then sent through the
+  outbox (above). All sends go out one at a time in order (`PlayerController.write` + `sendLock`) so a
+  late marktime can't overtake the watched toggle;
   `toggle?status=1` at the end, then auto-advance (crossing seasons).
 - **Player overlay levels** (rule: ↓ reveals the next level, ↑ hides the current one):
   NONE → ↑ FINE **mode** (pauses at once, no pause sign; top bar; ← → frame-step with EXACT seeks). ↓ / Back

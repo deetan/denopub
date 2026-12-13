@@ -110,7 +110,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
     let wait = 5000;
     let timer = 0;
     const load = () => {
-      kp.item(id).then((it) => {
+      repo.item(id).then((it) => {
         if (!alive) return;
         setItem(it);
         setError(null);

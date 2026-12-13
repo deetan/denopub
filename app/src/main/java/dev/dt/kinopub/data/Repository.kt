@@ -9,6 +9,7 @@ import dev.dt.kinopub.data.prefs.RepoPrefs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
 /** Where to start playback: one tap on a home card goes straight here. */
@@ -163,15 +164,36 @@ class Repository(
     private val api: KinopubService,
     private val prefs: RepoPrefs,
     private val cacheDir: java.io.File,
-    private val now: () -> Long = System::currentTimeMillis, // injectable for the 30/120-day tests
+    /** Where an outbox flush runs when triggered by another call; null (tests) = inline. */
+    private val scope: kotlinx.coroutines.CoroutineScope? = null,
+    private val now: () -> Long = System::currentTimeMillis, // injectable for the 30/120-day tests (trailing lambda)
 ) {
+    /** Positions saved by the player, kept on the TV; the unsent ones are the marktime outbox. */
+    val positions = PositionStore(java.io.File(cacheDir, "positions.json"), now)
+
     private val cacheJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val homeCache get() = java.io.File(cacheDir, "home.json")
 
     /** Last Home shown, so launch can render instantly while the network catches up. */
     fun cachedHome(): HomeData? = runCatching {
         cacheJson.decodeFromString(HomeData.serializer(), homeCache.readText())
-    }.getOrNull()
+    }.getOrNull()?.let { h -> h.copy(continueWatching = h.continueWatching.mapNotNull { localOver(it) }) }
+
+    /** A Continue card built earlier, brought up to this TV's newer positions (null = finished here since). */
+    private fun localOver(e: ContinueEntry): ContinueEntry? = overlayEntry(e, positions.forItem(e.itemId), positions.title(e.itemId))
+
+    /**
+     * Continue cards from this TV alone, for titles played here in the last [LOCAL_CONTINUE_MS] that are
+     * not in [have]: Continue keeps working while kino.watch is down (owner, 2026-12-13).
+     */
+    internal suspend fun localContinue(have: Set<Long>): List<ContinueEntry> {
+        val cut = now() - LOCAL_CONTINUE_MS
+        val kids = runCatching { prefs.kidsFlags() }.getOrDefault(emptyMap())
+        return positions.lastAt().filter { (id, at) -> at >= cut && id !in have }.keys.mapNotNull { id ->
+            val t = positions.title(id) ?: return@mapNotNull null
+            localEntry(t, positions.forItem(id), kids[id] == true)
+        }.also { l -> if (l.isNotEmpty()) android.util.Log.i("denopub", "continue: ${l.size} from local positions: " + l.joinToString { "${it.itemId}:${it.title.take(16)}" }) }
+    }
 
     private fun saveHome(d: HomeData) {
         runCatching { homeCache.writeText(cacheJson.encodeToString(HomeData.serializer(), d)) }
@@ -188,7 +210,13 @@ class Repository(
      * [continueWatching] throws instead of returning a silently empty list when its checks failed.
      */
     suspend fun home(): HomeData = coroutineScope {
+        // Unsent positions go out alongside the rows (Continue lays them over anyway); never holds Home up.
+        scope?.launch { flushOutbox() } ?: flushOutbox()
         val prev = cachedHome()
+        // A failed Continue keeps the previous row (R6) plus titles played here since (local-first).
+        val prevContinue = prev?.continueWatching.orEmpty().let { old ->
+            (old + localContinue(old.map { it.itemId }.toSet())).sortedByDescending { it.lastActivityMs }
+        }
         // [name] is spelled out: R8 renames classes, so a logged exception alone reads "g8.a".
         suspend fun <T> part(name: String, old: List<T>?, emptyMeansFailed: Boolean = false, load: suspend () -> List<T>): List<T> {
             val r = try { Result.success(load()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
@@ -197,7 +225,7 @@ class Repository(
             }
             return homePart(old, r, emptyMeansFailed)
         }
-        val cont = async { part("continue", prev?.continueWatching) { continueWatching() } }
+        val cont = async { part("continue", prevContinue) { continueWatching() } }
         val wish = async { part("wishlist", prev?.wishlist) { wishlist() } }
         val fm = async { part("fresh movies", prev?.freshMovies, emptyMeansFailed = true) { api.fresh("movie").items } }
         val fs = async { part("fresh serials", prev?.freshSerials, emptyMeansFailed = true) { api.fresh("serial").items } }
@@ -264,13 +292,14 @@ class Repository(
         // sorts low. A 30-day cut-off once dropped such films silently.
         val started = prefs.startedAt()
         val played = prefs.playedAt()
-        fun recency(id: Long) = maxOf(lastWatchedMs[id] ?: 0L, started[id] ?: 0L, played[id] ?: 0L)
+        val localAt = positions.lastAt() // local-first progress: the newest save on this TV counts too
+        fun recency(id: Long) = maxOf(lastWatchedMs[id] ?: 0L, started[id] ?: 0L, played[id] ?: 0L, localAt[id] ?: 0L)
 
         val candidates = LinkedHashMap<Long, Item>()
         val listed = (serials.await().map { Item(id = it.id, title = it.title, type = it.type, posters = it.posters) } +
             movies.await().map { Item(id = it.id, title = it.title, type = it.type, posters = it.posters) }).associateBy { it.id }
         // Started titles first, so a fresh "Начал смотреть" is never cut by the candidate limit.
-        (played.keys + started.keys).forEach { id -> (listed[id] ?: runCatching { api.item(id) }.getOrNull())?.let { candidates.putIfAbsent(id, it) } }
+        (played.keys + started.keys + localAt.filterValues { now() - it < LOCAL_CONTINUE_MS }.keys).forEach { id -> (listed[id] ?: runCatching { api.item(id) }.getOrNull())?.let { candidates.putIfAbsent(id, it) } }
         history.await().forEach { candidates.putIfAbsent(it.item.id, it.item) }
         // Subscribed serials ("Я смотрю") and unfinished movies belong on the row even without
         // recent history (they sort after anything with a timestamp).
@@ -296,7 +325,7 @@ class Repository(
         candidates.values.map { item ->
             async(dev.dt.kinopub.data.api.KinopubApi.Background) {
                 runCatching {
-                    val info = api.watching(item.id)
+                    val info = localOver(item.id, api.watching(item.id))
                     // kino.pub's own "last changed" per episode: a recency signal that history misses.
                     val updatedMs = (info.seasons.flatMap { it.episodes } + info.videos).mapNotNull { it.updated }.maxOrNull()?.times(1000) ?: 0L
                     updated[item.id] = updatedMs
@@ -334,11 +363,15 @@ class Repository(
     private fun keptForFailedChecks(failedIds: Set<Long>, loaded: List<ContinueEntry>, recency: (Long) -> Long): List<ContinueEntry> {
         if (failedIds.isEmpty()) return emptyList()
         val have = loaded.map { it.itemId }.toSet()
+        // cachedHome() has already moved each card to a newer position saved on this TV.
         val kept = cachedHome()?.continueWatching.orEmpty()
             .filter { it.itemId in failedIds && it.itemId !in have }
-            .map { it.copy(lastActivityMs = maxOf(it.lastActivityMs, recency(it.itemId))) }
-        android.util.Log.i("denopub", "continue: kept ${kept.size} previous entries for failed checks")
-        return kept
+        // No previous card but played here: built from the local positions.
+        val local = (failedIds - have - kept.map { it.itemId }.toSet()).mapNotNull { id ->
+            positions.title(id)?.let { localEntry(it, positions.forItem(id)) }
+        }
+        android.util.Log.i("denopub", "continue: kept ${kept.size} previous entries for failed checks" + if (local.isNotEmpty()) ", ${local.size} from local positions" else "")
+        return (kept + local).map { it.copy(lastActivityMs = maxOf(it.lastActivityMs, recency(it.itemId))) }
     }
 
     /** Titles in [entries] not yet classified as kids/adult. */
@@ -529,7 +562,25 @@ class Repository(
 
     // ---------- Details / playback ----------
 
-    suspend fun item(id: Long): Item = api.item(id)
+    /** The item with this TV's positions laid over kino.watch's (title card, player): local-first. */
+    suspend fun item(id: Long): Item = overlayItem(api.item(id), positions.forItem(id))
+
+    /**
+     * /watching with this TV's positions laid over it (local-first). A local record older than
+     * kino.watch's own change (watched on another device meanwhile) is dropped: kino.watch wins, and
+     * the title card / player (no timestamps there) then follow kino.watch too.
+     */
+    private fun localOver(itemId: Long, info: WatchingInfo): WatchingInfo {
+        val local = positions.forItem(itemId)
+        if (local.isEmpty()) return info
+        val updated = (info.videos.map { null to it } + info.seasons.flatMap { s -> s.episodes.map { s.number to it } })
+            .associate { (s, v) -> (s to v.number) to v.updated }
+        local.filter { p -> (updated[p.season to p.episode] ?: return@filter false).let { u -> !p.beats(u) } }.forEach { p ->
+            android.util.Log.i("denopub", "positions: kino.watch is newer for ${p.label}, using it")
+            positions.removeIfSame(p)
+        }
+        return overlayWatching(info, positions.forItem(itemId))
+    }
 
     /** Resolves the media unit for a target within a full item. */
     fun video(item: Item, season: Int?, episode: Int): Video? =
@@ -546,23 +597,104 @@ class Repository(
         return flat.getOrNull(i + 1)
     }
 
-    suspend fun markTime(itemId: Long, season: Int?, episode: Int, timeSec: Int) =
-        runCatching { api.markTime(itemId, episode, timeSec, season) }
+    // ---------- Progress: local first, then kino.watch, with an outbox for failures ----------
 
-    suspend fun markWatched(itemId: Long, season: Int?, episode: Int) =
-        runCatching { api.setWatched(itemId, true, season, episode) }
+    // Every progress send (player and outbox) goes out one at a time, so an old one can't land last.
+    private val sendLock = kotlinx.coroutines.sync.Mutex()
+    private val flushLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var lastFlushTry = 0L
+
+    /** Saved with a title's first local position, so its Continue card renders without kino.watch. */
+    fun rememberTitle(item: Item) = positions.putTitle(localTitleOf(item))
+
+    /** The player's save: written on the TV at once (no network), pending until [sendPosition]. */
+    fun savePosition(itemId: Long, season: Int?, episode: Int, sec: Int, durationSec: Int = 0) {
+        positions.put(LocalPosition(itemId, season, episode, sec, durationSec, now()))
+    }
+
+    /** Played to the end: the watched toggle, kept like a position until kino.watch takes it. */
+    fun saveWatched(itemId: Long, season: Int?, episode: Int) {
+        positions.put(LocalPosition(itemId, season, episode, 0, 0, now(), watched = true))
+    }
+
+    /**
+     * Sends the current local record of one video (whatever is newest by now, not what the caller
+     * saw). Failure leaves it pending — the outbox — and logs `marktime: queued`; success triggers
+     * a flush of the rest. Returns whether kino.watch has it.
+     */
+    suspend fun sendPosition(itemId: Long, season: Int?, episode: Int): Boolean {
+        val ok = sendLock.withLock { sendLocked(itemId, season, episode, flushing = false) }
+        if (ok && positions.hasPending()) { if (scope == null) flushOutbox() else flushSoon() }
+        return ok
+    }
+
+    private suspend fun sendLocked(itemId: Long, season: Int?, episode: Int, flushing: Boolean): Boolean {
+        val p = positions.get(itemId, season, episode) ?: return true
+        if (!p.pending) return true
+        return try {
+            if (p.watched) api.setWatched(itemId, true, season, episode) else api.markTime(itemId, episode, p.sec, season)
+            positions.acked(p)
+            if (flushing) android.util.Log.i("denopub", "marktime: flushed ${p.label}")
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("denopub", "marktime: queued ${p.label} (${e.message?.take(120)})")
+            false
+        }
+    }
+
+    /** Called after any successful kino.watch call: flush in the background, at most every 15 s. */
+    fun flushSoon() {
+        if (!positions.hasPending() || flushLock.isLocked || now() - lastFlushTry < FLUSH_GAP_MS) return
+        val s = scope ?: return
+        s.launch { flushOutbox() }
+    }
+
+    /**
+     * Re-sends every unsent position, oldest first, until kino.watch accepts it. Before each one
+     * asks /watching: if kino.watch changed that video after the local save (another device), the
+     * local one is stale and dropped instead. Stops at the first failure (kino.watch still down).
+     * Single-flight; a no-op with nothing pending. Runs on app start, Home load and after a success.
+     */
+    suspend fun flushOutbox() {
+        if (!positions.hasPending()) return
+        if (!flushLock.tryLock()) return
+        try {
+            lastFlushTry = now()
+            for (p in positions.pending()) {
+                val info = try { api.watching(p.itemId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return }
+                val v = if (p.season == null) info.videos.firstOrNull { it.number == p.episode }
+                    else info.seasons.firstOrNull { it.number == p.season }?.episodes?.firstOrNull { it.number == p.episode }
+                if (v != null && !p.beats(v.updated)) {
+                    android.util.Log.i("denopub", "marktime: dropped ${p.label} (kino.watch has a newer change)")
+                    positions.removeIfSame(p)
+                    continue
+                }
+                if (!sendLock.withLock { sendLocked(p.itemId, p.season, p.episode, flushing = true) }) return
+            }
+        } finally {
+            flushLock.unlock()
+        }
+    }
 
     // ---------- User actions (all written to kino.pub) ----------
 
     /** One episode (serial) or one part (movie). */
-    suspend fun setEpisodeWatched(itemId: Long, season: Int?, episode: Int, watched: Boolean) =
+    // A manual watched/unwatched or a history clear supersedes whatever position the TV kept.
+    suspend fun setEpisodeWatched(itemId: Long, season: Int?, episode: Int, watched: Boolean) {
+        positions.remove(itemId, season, episode)
         api.setWatched(itemId, watched, season, episode)
+    }
 
-    suspend fun setSeasonWatched(itemId: Long, season: Int, watched: Boolean) =
+    suspend fun setSeasonWatched(itemId: Long, season: Int, watched: Boolean) {
+        positions.removeItem(itemId, season)
         api.setWatched(itemId, watched, season, null)
+    }
 
     /** Whole title: every season of a serial, every part of a movie. */
     suspend fun setItemWatched(item: Item, watched: Boolean) {
+        positions.removeItem(item.id)
         if (item.seasons.isNotEmpty()) item.seasons.forEach { api.setWatched(item.id, watched, it.number, null) }
         else item.videos.forEach { api.setWatched(item.id, watched, null, it.number) }
     }
@@ -593,7 +725,7 @@ class Repository(
             return if (now != on) api.toggleWatchlist(item.id) else now
         }
         val part = item.videos.firstOrNull()?.number ?: 1
-        if (on) api.markTime(item.id, part, 1) else api.clearHistory(item.id)
+        if (on) api.markTime(item.id, part, 1) else { positions.removeItem(item.id); api.clearHistory(item.id) }
         return on
     }
 
@@ -601,6 +733,7 @@ class Repository(
     suspend fun removeFromContinue(itemId: Long) {
         prefs.markStarted(itemId, false)
         prefs.markPlayed(itemId, false)
+        positions.removeItem(itemId)
         api.clearHistory(itemId)
         runCatching {
             val item = api.item(itemId)
@@ -626,5 +759,8 @@ class Repository(
         const val WISHLIST_TITLE = "Wishlist"
         private val WISHLIST_NAMES = setOf("wishlist", "хочу посмотреть", "посмотреть")
         private const val MID_ONLY_MAX_AGE_MS = 120L * 24 * 3600 * 1000
+        private const val FLUSH_GAP_MS = 15_000L
+        /** Titles played here within this window are Continue candidates from local data alone. */
+        internal const val LOCAL_CONTINUE_MS = 120L * 24 * 3600 * 1000
     }
 }

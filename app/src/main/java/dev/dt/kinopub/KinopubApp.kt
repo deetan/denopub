@@ -13,6 +13,7 @@ import dev.dt.kinopub.data.prefs.LocalPrefs
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 /** Manual DI: one process-wide container, no framework. */
 class KinopubApp : Application(), SingletonImageLoader.Factory {
@@ -51,7 +52,11 @@ class AppContainer(app: Application) {
     val tokens = TokenStore(app)
     val api = KinopubApi(http, tokens)
     val prefs = LocalPrefs(app)
-    val repository = Repository(api, prefs, app.filesDir)
+    val repository = Repository(api, prefs, app.filesDir, scope = appScope).also { repo ->
+        // Positions kino.watch refused earlier (outage) go out after any call it answers, and at start.
+        api.onSuccess = repo::flushSoon
+        appScope.launch { repo.flushOutbox() }
+    }
     val registration = DeviceRegistration(api)
 
     val watchNext = dev.dt.kinopub.system.WatchNext(app)

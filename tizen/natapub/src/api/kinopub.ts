@@ -124,9 +124,20 @@ async function call<T>(method: 'GET' | 'POST', path: string, q: Q, body: Q | nul
       if (attempt === 0) continue;
       throw new NotAuthorized();
     }
-    return parse<T>(r.status, r.text, path, !!o.allowErrorBody);
+    const v = parse<T>(r.status, r.text, path, !!o.allowErrorBody);
+    if (r.status >= 200 && r.status <= 299 && apiEvents.onSuccess) {
+      try {
+        apiEvents.onSuccess();
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    return v;
   }
 }
+
+/** Called after every call kino.watch answered 2xx (the progress outbox flushes then). */
+export const apiEvents: { onSuccess: (() => void) | null } = { onSuccess: null };
 
 const get = <T>(path: string, q: Q = {}, o: Opts = {}) => call<T>('GET', path, q, null, o);
 const post = <T>(path: string, q: Q, body: Q, o: Opts = {}) => call<T>('POST', path, q, body, o);

@@ -241,6 +241,21 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false; vm.saveProgress(); vm.releasePreview() }
     }
+    // App sent to the background (Home button, input switch, TV off): pause and save now. Leaving
+    // the player with Back is covered by onDispose above and onCleared; this is the case where
+    // neither runs until Android destroys the activity, if ever.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                android.util.Log.i("denopub", "player: app stopped, pausing and saving at ${vm.player.currentPosition / 1000}s")
+                vm.saveProgress(paused = true)
+                vm.player.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
     // Outside the tracks panel the root owns focus, so the D-pad always works.
     LaunchedEffect(overlay) {
         // requestFocus() "succeeds" while a panel card is still focused (the panel is fading out),

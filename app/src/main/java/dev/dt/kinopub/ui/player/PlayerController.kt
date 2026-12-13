@@ -148,6 +148,7 @@ class PlayerController(
             runCatching {
                 val it = c.repository.item(start.itemId)
                 item = it
+                c.repository.rememberTitle(it) // its Continue card can render without kino.watch
                 choice = c.prefs.trackChoice(it.id) ?: TrackChoice()
                 // Playing counts as activity: the title jumps to the front of its Continue row,
                 // even before (or without) kino.pub updating its history.
@@ -327,8 +328,7 @@ class PlayerController(
         // picked the next episode, and Continue later went back to the one he had finished).
         if (inCredits()) {
             val done = current
-            savedSec[done.season to done.episode] = 0
-            write { c.repository.markWatched(it.id, done.season, done.episode) }
+            markDone(it.id, done)
         } else saveProgress()
         load(ResumeTarget(it.id, season, episode, 0), resumeSec(season, v) * 1000L)
     }
@@ -349,8 +349,7 @@ class PlayerController(
     private fun onEnded() {
         val it = item ?: return
         val done = current
-        savedSec[done.season to done.episode] = 0
-        write { c.repository.markWatched(it.id, done.season, done.episode) }
+        markDone(it.id, done)
         val next = c.repository.nextOf(it, done.season, done.episode) ?: run { offerRating(); return }
         val v = c.repository.video(it, next.first, next.second) ?: return
         load(ResumeTarget(it.id, next.first, next.second, 0), resumeSec(next.first, v) * 1000L)
@@ -385,10 +384,19 @@ class PlayerController(
         if (sec < (if (paused) 1 else 5) || player.playbackState == Player.STATE_ENDED) return
         val t = current
         savedSec[t.season to t.episode] = sec
-        write {
-            c.repository.markTime(it.id, t.season, t.episode, sec)
-            c.prefs.markPlayed(it.id) // keeps "last watched" right even when kino.pub history lags
-        }
+        // On the TV first, synchronously: this survives a kino.watch outage (the send is queued and
+        // re-sent later) and a process that dies right after the player closes.
+        c.repository.savePosition(it.id, t.season, t.episode, sec, (player.duration / 1000).toInt().coerceAtLeast(0))
+        // Not behind [writes]: a marktime hanging through its retries must not hold up this stamp.
+        c.appScope.launch { c.prefs.markPlayed(it.id) } // keeps "last watched" right even when kino.pub history lags
+        write { c.repository.sendPosition(it.id, t.season, t.episode) }
+    }
+
+    /** Finished (end, or left in the credits): watched, kept on the TV until kino.watch takes it. */
+    private fun markDone(itemId: Long, done: ResumeTarget) {
+        savedSec[done.season to done.episode] = 0
+        c.repository.saveWatched(itemId, done.season, done.episode)
+        write { c.repository.sendPosition(itemId, done.season, done.episode) }
     }
 
     /** Inside the episode's known credits, or (unknown credits) in its last 5 % / last minute. */

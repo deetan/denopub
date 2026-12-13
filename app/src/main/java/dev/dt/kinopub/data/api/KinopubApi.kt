@@ -223,6 +223,7 @@ class KinopubApi(
                 // check(): the pause may have started while this call waited for a permit.
                 if (bg) bgGate.withPermit { gate.withPermit { down.check(); call(request) } } else gate.withPermit { down.check(); call(request) }
             }
+            if (code in 200..299) runCatching { onSuccess?.invoke() }
             if (code != 429 || attempt == RETRIES_429) return code to text
             val pause = 3_000L shl attempt // 3, 6, 12 s
             coolUntil = maxOf(coolUntil, System.currentTimeMillis() + pause)
@@ -232,6 +233,9 @@ class KinopubApi(
     }
 
     private val down = DownBreaker()
+
+    /** Called after every call kino.watch answered 2xx (the marktime outbox flushes then). */
+    @Volatile var onSuccess: (() -> Unit)? = null
 
     private fun call(request: Request): Pair<Int, String> =
         http.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }

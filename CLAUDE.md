@@ -8,7 +8,8 @@ only when explicitly asked. App UI copy is Russian; code, comments, docs, commit
 Personal Android TV client for kino.pub ("denopub"), sideloaded on the owner's Chromecast with
 Google TV. One user, remote only, built for "resume what I'm watching in one click". Kotlin +
 Compose for TV + Media3. `tizen/` holds **Natapub**, a Samsung TV (Tizen web app) port.
-kino.pub is the source of truth for progress, watched status and the wishlist.
+Progress is local-first with kino.watch as backup (owner, 2026-12-13); watched status and the
+wishlist stay on kino.watch (the source of truth for them).
 
 ## Read order / map
 - `.agent/decisions.md` — owner decisions, **hard rules R1–R9**, "Decided against". Read first.

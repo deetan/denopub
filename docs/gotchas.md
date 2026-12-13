@@ -165,3 +165,15 @@ never rely on a redirect for a POST.
   flaky (≈ half the calls 502 that evening) and every host — `kino.watch/api`, `api.service-kp.com`,
   `api.srvkp.com`, `kpapp.link/api` — fails in the same moments, so switching hosts doesn't help;
   the outage breaker and R6 cached rows are the answer. Details: `docs/kinopub-api.md` §1.
+
+## Positions lost during kino.watch outages (2026-12-13)
+kino.watch answers 502 / times out to `watching/marktime` for minutes at a time. The client's three
+attempts (1 s, 3 s) all failed, the position was simply dropped, and the next resume read kino.watch's
+stale time («Фуриоса», 2–3 minutes lost). Worse, Continue's R6 fallback kept the *cached* card when
+`/watching` failed, so even a local overlay inside `resumeEntry` would not have helped. Fix: progress
+is local-first (`data/Positions.kt`, see architecture.md → "Local positions + marktime outbox"); every
+failed send stays in the outbox and is re-sent on start / Home load / the next success. Check:
+logcat `marktime: queued` then `marktime: flushed`. Also: `items/<id>` carries no `updated`, so only
+`/watching` can tell that another device moved on — the title card trusts the local record until a
+Continue load (or flush) sees kino.watch is newer and drops it.
+
