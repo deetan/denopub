@@ -41,3 +41,21 @@ Moved from `CLAUDE.md` ("Mental model") on 2026-12-06. Screensaver gotchas (Goog
   `filesDir/weather.json`. Location: Belgrade, Palilula (44.82, 20.49 — rounded on purpose, public repo);
   ipwho.is once a day — used only if > 30 km from home (owner: "Палилула дефолт, а дальше по ип"); then the
   city name shows at the end of the band. Log: `weather:` lines.
+
+## Paintings over YouTube — feasibility probe (2026-12-18, not built yet)
+
+Owner: wants the paintings while YouTube plays music on the Chromecast. The normal screensaver never
+starts then (YouTube keeps the screen on). A throwaway probe APK (`dev.dt.ytprobe`, Java, uninstalled
+after) checked on the TV (Google TV, SDK 34):
+- **Seeing playback works.** A `NotificationListenerService` granted by
+  `adb shell cmd notification allow_listener <pkg>/<listener>` may call
+  `MediaSessionManager.getActiveSessions`: `com.google.android.youtube.tv`, state 3 (PLAYING),
+  position, title and channel (`METADATA_KEY_ARTIST`) — title is empty for the first ~20 s of a video.
+  No music-vs-video flag: "music" must be inferred (e.g. playing N min with no session changes).
+- **Overlay over YouTube works.** `SYSTEM_ALERT_WINDOW` granted by
+  `adb shell appops set <pkg> SYSTEM_ALERT_WINDOW allow`; a full-screen `TYPE_APPLICATION_OVERLAY`
+  window covered YouTube, took key focus, swallowed the first remote key and closed; YouTube stayed the
+  resumed activity and kept playing underneath (lofi stream, position advanced 30 s, audio `started`).
+- Key presses inside YouTube are invisible to us (only an AccessibilityService would see them), so the
+  idle timer has to restart on media-session changes and after each dismissal.
+- Natapub: not possible (a Tizen web app cannot see other apps' playback).
