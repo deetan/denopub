@@ -1,6 +1,6 @@
 # Plan: youtube-paintings
 
-plan-status: active
+plan-status: shipped
 created: 2026-12-18
 
 **Goal:** while YouTube plays on the Chromecast and nobody touches it for the screensaver timeout, the
