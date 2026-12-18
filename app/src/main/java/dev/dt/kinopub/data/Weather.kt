@@ -265,14 +265,19 @@ class Weather(private val http: OkHttpClient, filesDir: File) {
         fun windArrow(from: Int): String =
             listOf("↑", "↗", "→", "↘", "↓", "↙", "←", "↖")[(((from + 180) % 360 + 22) / 45) % 8]
 
-        /** US AQI band → short Russian word and the usual colour (ARGB). */
+        /**
+         * US AQI band → plain word for «воздух …» and the usual colour (ARGB). Owner 2026-12-18: "что это
+         * означает? хорошо, плохо или нет?" — the bare "AQI 64 · PM2.5 16" said nothing to him.
+         * 0–50 clean; 51–100 acceptable (sensitive people may notice); 101–150 bad for children,
+         * asthmatics, the elderly; 151+ bad for everyone.
+         */
         fun aqiLevel(aqi: Int): Pair<String, Long> = when {
-            aqi <= 50 -> "хорошо" to 0xFF00E400
-            aqi <= 100 -> "умеренно" to 0xFFFFFF00
-            aqi <= 150 -> "вредно чувствит." to 0xFFFF7E00
-            aqi <= 200 -> "вредно" to 0xFFFF0000
-            aqi <= 300 -> "очень вредно" to 0xFF8F3F97
-            else -> "опасно" to 0xFF7E0023
+            aqi <= 50 -> "чистый" to 0xFF00E400
+            aqi <= 100 -> "норм" to 0xFFFFFF00
+            aqi <= 150 -> "так себе" to 0xFFFF7E00
+            aqi <= 200 -> "плохой" to 0xFFFF0000
+            aqi <= 300 -> "очень плохой" to 0xFF8F3F97
+            else -> "опасный" to 0xFF7E0023
         }
 
         /** Emoji for a later day: like a daytime slot. */

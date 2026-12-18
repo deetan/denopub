@@ -28,8 +28,10 @@ Moved from `CLAUDE.md` ("Mental model") on 2026-12-06. Screensaver gotchas (Goog
 - **Weather band on the paintings** (`data/Weather.kt`, `TopBar` in `ArtShow.kt`, owner 2026-11-15): a
   58 dp band across the top, **one row** (the painting and caption are laid out below it): clock (city under
   it when away), «Сейчас» + wind and humidity («💨 8–14 м/с ↖  💧72%»: speed–gusts, arrow = where it blows
-  to) + air («● AQI 87 · PM2.5 15», US AQI 0–500 as IQAir shows it — the owner asked for that index; the
-  dot's colour is the level, the word was dropped for room), then +3/+6 h | «пн утро» 09:00 / день 14:00 /
+  to) + air («● воздух норм · 64»: the US AQI 0–500 as IQAir shows it, with its level in a plain word —
+  чистый ≤ 50 / норм ≤ 100 / так себе ≤ 150 (bad for children, asthmatics) / плохой / очень плохой / опасный,
+  `Weather.aqiLevel`; the dot's colour is the level too. Owner 2026-12-18 could not tell good from bad in
+  «AQI 64 · PM2.5 16», so the word came back and PM2.5 went for room), then +3/+6 h | «пн утро» 09:00 / день 14:00 /
   вечер 19:00 | the next days after tomorrow («вт ☔0%» over «☀ 6/1°» — no plus sign, a minus stays; Open-Meteo `daily`, up to
   `Weather.DAYS` = 4; owner 2026-11-22: "ещё 3–4 дня, в одну строку, поплотнее" — a second line was
   rejected). Cells: emoji icon (WMO code for rain/snow/storm/fog, else cloud cover; snow = ❄️, and text-default symbols need U+FE0F or they draw as a white blob), temperature, whole mm

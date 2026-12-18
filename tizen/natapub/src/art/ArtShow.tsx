@@ -616,7 +616,7 @@ function TopBar() {
           {f.aqi != null ? (
             <div class="wx-small">
               <span class="wx-dot" style={{ background: aqiLevel(f.aqi)[1] }} />
-              {'AQI ' + f.aqi + ' · ' + aqiLevel(f.aqi)[0]}
+              {'air ' + aqiLevel(f.aqi)[0] + ' · ' + f.aqi}
               {f.pm25 != null ? <span class="wx-pm">{' · PM2.5 ' + Math.round(f.pm25)}</span> : null}
             </div>
           ) : null}

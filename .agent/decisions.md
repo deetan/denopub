@@ -301,3 +301,10 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Why an overlay, not the dream: Google TV never starts a screensaver while YouTube keeps the screen on; a
   probe (2026-12-18, docs/screensaver.md) showed an app overlay covers YouTube and it keeps playing.
 - Natapub: not possible (a Tizen web app cannot see other apps' playback) — noted, not built.
+
+## 2026-12-18 — Air quality in plain words
+- Owner: "что такое AQI 64 PM 2.5 16. Что это означает? Типа хорошо, плохо или нет? … Давай чё-нибудь помимо
+  иконок придумаем ещё."
+- Decision (implementer's wording, owner may overrule): «● воздух норм · 64» — чистый / норм / так себе /
+  плохой / очень плохой / опасный by US AQI band; PM2.5 dropped on Android for room (R8 one row stays).
+  Natapub: «air OK · 64 · PM2.5 16».

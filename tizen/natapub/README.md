@@ -201,7 +201,8 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   caption heights measured in the DOM (against a 100 dp reference, so `zoom` cancels out), rooms
   left / right / above / below with the 85 % / 58 % rules and a random pick; panoramas pan; Ken
   Burns 8 % / 3 %. Weather band: clock, Now (+ ☔ rain chance, wind speed–gusts with arrow, 💧 humidity, US AQI from
-  Sensor.Community within 3 km, trimmed mean, humidity-corrected, CAMS fallback), +3 h, +6 h,
+  Sensor.Community within 3 km, trimmed mean, humidity-corrected, CAMS fallback; shown as «air OK · 64 · PM2.5 16»,
+  words clean/OK/so-so/bad/very bad/hazardous, owner 2026-12-18), +3 h, +6 h,
   tomorrow morning (labelled with the weekday, "Sun morning") / afternoon / evening. Every cell shows the rain
   chance (☔ 40%) and, when ≥ 0.1, the amount in mm, stacked to the right of the temperature. The
   band must stay one 1080p row: `art: weather band <right edge> of 940 dp, slack N` is logged on

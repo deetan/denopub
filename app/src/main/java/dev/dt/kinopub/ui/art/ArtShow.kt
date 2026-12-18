@@ -435,12 +435,13 @@ private fun TopBar(f: dev.dt.kinopub.data.Forecast?, modifier: Modifier) {
                     BasicText("💨 ${w.roundToInt()}$gust м/с${f.windFrom?.let { " " + Weather.windArrow(it) } ?: ""}${f.humidity?.let { "  💧$it%" } ?: ""}", style = barSmall, softWrap = false)
                 }
                 f.aqi?.let { q ->
-                    // The dot's colour is the level; the word ("хорошо") was dropped to fit the days.
-                    val color = Weather.aqiLevel(q).second
+                    // «● воздух норм · 64» (owner 2026-12-18: say whether it is good or bad, not just
+                    // "AQI 64 · PM2.5 16"); the dot keeps the colour, PM2.5 went to make room.
+                    val (word, color) = Weather.aqiLevel(q)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(7.dp).background(Color(color), androidx.compose.foundation.shape.CircleShape))
                         Spacer(Modifier.width(4.dp))
-                        BasicText("AQI $q${f.pm25?.let { " · PM2.5 ${it.roundToInt()}" } ?: ""}", style = barSmall, softWrap = false)
+                        BasicText("воздух $word · $q", style = barSmall, softWrap = false)
                     }
                 }
             }
