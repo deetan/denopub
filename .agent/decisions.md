@@ -308,3 +308,6 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Decision (implementer's wording, owner may overrule): «● воздух норм · 64» — чистый / норм / так себе /
   плохой / очень плохой / опасный by US AQI band; PM2.5 dropped on Android for room (R8 one row stays).
   Natapub: «air OK · 64 · PM2.5 16».
+- Owner on installing it on the Samsung (2026-12-18): "не инсталлируй, просто сделай новую версию и положи, само
+  обновится". Natapub has no self-update (installed by hand, tizen/natapub/README.md), so the air label is in
+  `main` and reaches the Samsung with the next `tizen/natapub/deploy.sh`; denopub v0.3.20 self-updates.
