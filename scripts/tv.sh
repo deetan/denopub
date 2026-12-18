@@ -8,6 +8,7 @@
 #   scripts/tv.sh logs                   app logcat
 #   scripts/tv.sh shot [file.png]        screenshot of the TV
 #   scripts/tv.sh screensaver [off]      make the paintings screensaver the system one (off = back to Ambient)
+#   scripts/tv.sh youtube [off]          let the paintings cover YouTube when nobody touches it (grants 2 permissions)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -65,5 +66,17 @@ case $cmd in
       adb shell settings put secure screensaver_components "$PKG/.system.ArtDream"
       echo "now: $(adb shell settings get secure screensaver_components)"
     fi ;;
-  *) sed -n '2,11p' "$0"; exit 1 ;;
+  youtube)
+    ensure_connected
+    if [[ ${2:-} == off ]]; then
+      adb shell cmd notification disallow_listener "$PKG/.system.YoutubeWatch"
+      adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW default
+      echo "Paintings over YouTube off"
+    else
+      # Reads YouTube's media session (only notification listeners may) and draws over it.
+      adb shell cmd notification allow_listener "$PKG/.system.YoutubeWatch"
+      adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+      echo "overlay: $(adb shell appops get "$PKG" SYSTEM_ALERT_WINDOW)"
+    fi ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
 esac
