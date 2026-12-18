@@ -293,3 +293,11 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - So: local store is primary for positions (both apps); every save mirrored to kino.watch via a retrying
   outbox; kino.watch only fills gaps or wins when its record is newer (another device). Continue keeps
   working from local positions when kino.watch is down. Watched status and wishlist stay on kino.watch.
+
+## 2026-12-18 — Paintings over YouTube music
+- Owner: "Мне бы хотелось, чтобы этот скринсейвер работал, когда у меня крутится YouTube" (music videos on
+  YouTube, not YouTube Music); after the probe passed and the proposal "paintings over YouTube after 5 min of
+  playback with nothing changing, any button closes them": "Yes, build it".
+- Why an overlay, not the dream: Google TV never starts a screensaver while YouTube keeps the screen on; a
+  probe (2026-12-18, docs/screensaver.md) showed an app overlay covers YouTube and it keeps playing.
+- Natapub: not possible (a Tizen web app cannot see other apps' playback) — noted, not built.
