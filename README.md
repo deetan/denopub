@@ -199,6 +199,7 @@ app/src/main/java/dev/dt/kinopub/
   data/Art.kt              screensaver catalog: bundled JSON + daily refresh from GitHub, shuffled deck
   ui/art/                  ArtShow (paintings, Ken Burns, captions), ArtActivity (Home «Картины»)
   system/ArtDream.kt       the DreamService (system screensaver) hosting ArtShow
+  system/YoutubeWatch.kt   paintings over YouTube: reads its media session (YoutubeIdle), shows ArtOverlay
   data/Weather.kt          screensaver weather: Open-Meteo forecast, home location + IP fallback
   ui/theme/Theme.kt        design tokens (object K)
 docs/kinopub-api.md        kino.pub API reference (verified vs UNVERIFIED notes)
@@ -244,6 +245,9 @@ paintings screensaver is selected over adb: `scripts/tv.sh screensaver` (sets `s
 screensaver_components` to `dev.dt.kinopub/.system.ArtDream`, plus `screensaver_enabled` and
 `screensaver_activate_on_sleep`); `scripts/tv.sh screensaver off` goes back to Ambient mode. It starts
 after the TV's normal screensaver delay (Settings → System → Energy/Ambient mode timeout).
+YouTube keeps the screen on, so no screensaver starts over it; `scripts/tv.sh youtube` lets denopub
+cover a YouTube video nobody touched for that delay with the paintings, YouTube still playing
+underneath (any key closes them) — see `docs/screensaver.md`.
 
 **New paintings** need no release: edit `app/src/main/assets/art/paintings.json`, run
 `scripts/art-catalog.py check --images`, push to `main`; the TV picks it up within a day.

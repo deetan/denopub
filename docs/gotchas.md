@@ -153,6 +153,17 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   under a new id (Kramskoi spelled two ways); look for repeated `commons`/`url` before merging. Tate serves
   real JPEGs as `application/octet-stream`; the checker sniffs the bytes, and Android decodes them fine.
 
+- **Paintings over YouTube** (2026-12-18): no screensaver (ours or Google's) ever starts while YouTube
+  plays — it keeps the screen on; hence the overlay (`ArtOverlay`). Other apps' remote presses are
+  invisible without an AccessibilityService (key filtering would put denopub in the path of every
+  press — not worth it), so idleness is inferred from YouTube's media session; browsing YouTube's menus
+  while music plays for the whole timeout can bring the paintings up (one press closes them).
+  `getActiveSessions` throws without notification-listener access — granted over adb only, and an
+  uninstall drops it (`scripts/tv.sh youtube` again). A key closing the overlay must close on key-**up**,
+  or the up half reaches YouTube.
+- **adb "No route to host" while ping works** (2026-12-18): the running adb server had lost macOS
+  local-network access; `adb kill-server && adb start-server` from the shell fixed it.
+
 ## Movies service moved: den.tanaev.su → tanaev.dev (2026-12-12)
 `den.tanaev.su` answers 301 to `tanaev.dev`. OkHttp follows a 301 on a POST as a **GET**, so
 `POST /api/rate` became `GET /api/rate` → the rate dialog said «Не получилось: Not found», and

@@ -1,7 +1,7 @@
 # Architecture — denopub (Android)
 
 How the Android app works, module by module. Moved from `CLAUDE.md` ("Mental model") on 2026-12-06.
-Sport row: [sport.md](sport.md). Paintings screensaver + weather band: [screensaver.md](screensaver.md).
+Sport row: [sport.md](sport.md). Paintings screensaver + weather band + paintings over YouTube: [screensaver.md](screensaver.md).
 Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `tizen/natapub/README.md`.
 
 - **Progress is local-first, kino.watch is its backup** (owner, 2026-12-13: «мы должны запоминать у

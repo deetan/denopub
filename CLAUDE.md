@@ -18,7 +18,7 @@ wishlist stay on kino.watch (the source of truth for them).
 - `docs/architecture.md` — how every module works (Continue, wishlist, recs, player, title card,
   rating, skip intro, Home, self-update). Read the section you are changing.
 - `docs/sport.md` — Sport row (channels, XMLTV guide, still frames, live preview).
-- `docs/screensaver.md` — paintings screensaver + weather band.
+- `docs/screensaver.md` — paintings screensaver + weather band, paintings over YouTube.
 - `docs/gotchas.md` — every known trap (kino.pub quirks, focus, emulator, signing, Google TV).
 - `docs/development.md` — build/deploy/logs/emulator, conventions, roadmap, full git workflow.
 - `docs/kinopub-api.md` — the API, with UNVERIFIED markers. Trust it over memory.

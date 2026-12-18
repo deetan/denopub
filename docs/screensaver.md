@@ -42,20 +42,32 @@ Moved from `CLAUDE.md` ("Mental model") on 2026-12-06. Screensaver gotchas (Goog
   ipwho.is once a day — used only if > 30 km from home (owner: "Палилула дефолт, а дальше по ип"); then the
   city name shows at the end of the band. Log: `weather:` lines.
 
-## Paintings over YouTube — feasibility probe (2026-12-18, not built yet)
+## Paintings over YouTube (owner 2026-12-18)
 
-Owner: wants the paintings while YouTube plays music on the Chromecast. The normal screensaver never
-starts then (YouTube keeps the screen on). A throwaway probe APK (`dev.dt.ytprobe`, Java, uninstalled
-after) checked on the TV (Google TV, SDK 34):
-- **Seeing playback works.** A `NotificationListenerService` granted by
-  `adb shell cmd notification allow_listener <pkg>/<listener>` may call
-  `MediaSessionManager.getActiveSessions`: `com.google.android.youtube.tv`, state 3 (PLAYING),
-  position, title and channel (`METADATA_KEY_ARTIST`) — title is empty for the first ~20 s of a video.
-  No music-vs-video flag: "music" must be inferred (e.g. playing N min with no session changes).
-- **Overlay over YouTube works.** `SYSTEM_ALERT_WINDOW` granted by
-  `adb shell appops set <pkg> SYSTEM_ALERT_WINDOW allow`; a full-screen `TYPE_APPLICATION_OVERLAY`
-  window covered YouTube, took key focus, swallowed the first remote key and closed; YouTube stayed the
-  resumed activity and kept playing underneath (lofi stream, position advanced 30 s, audio `started`).
-- Key presses inside YouTube are invisible to us (only an AccessibilityService would see them), so the
-  idle timer has to restart on media-session changes and after each dismissal.
-- Natapub: not possible (a Tizen web app cannot see other apps' playback).
+Owner: wants the paintings while YouTube plays music videos on the Chromecast. Google TV never starts a
+screensaver while YouTube keeps the screen on, so this is not the dream but an **app overlay**:
+- `system/YoutubeWatch.kt` — a `NotificationListenerService` (only those may read other apps' media
+  sessions; it ignores notifications). Every 5 s and on every session/state/metadata change it reads
+  YouTube's session (`com.google.android.youtube.tv`): state, position (extrapolated), duration, title.
+  Screen off → no snapshot. Log: `ytart:` lines (`watching (timeout 600s)`, state changes, `→ <reason>`,
+  `paintings shown (…)`, `closed (…)`).
+- `system/YoutubeIdle.kt` — pure timer, tests in `YoutubeIdleTest`. Remote presses inside YouTube are
+  invisible to us, so "the owner is using YouTube" = pause, resume, seek (> 10 s off the expected
+  position), or a new title while the previous video was > 25 s from its end. YouTube rolling on by itself
+  (previous near its end, or no duration: live streams, ads) does not count, so a music playlist does
+  reach the timeout. A missing session/buffering is tolerated for 30 s. Timeout = `system
+  screen_off_timeout` (the screensaver delay; 10 min on the owner's TV, 2026-12-18), min 1 min.
+- `system/ArtOverlay.kt` — full-screen opaque `TYPE_APPLICATION_OVERLAY` window with `ArtShow` (weather band
+  included); lifecycle/saved-state/view-model owners set on its root view (no decor view). Keys as in the
+  dream: ← → ↑ ↓ act, any other key closes **on key-up**; both halves are swallowed, so YouTube never sees
+  that press. `FLAG_KEEP_SCREEN_ON`. YouTube stays the resumed activity and keeps playing underneath.
+- Closes also when YouTube pauses (at once — under the paintings the remote cannot reach it, so it was
+  Home, a phone or "Are you still watching?"), when its session is gone > 30 s, and on screen off. Every
+  close gives YouTube a full timeout again.
+- One-time setup per device: `scripts/tv.sh youtube` (`cmd notification allow_listener …YoutubeWatch` +
+  `appops set … SYSTEM_ALERT_WINDOW allow`); `scripts/tv.sh youtube off` undoes it. Test without waiting:
+  `adb shell am broadcast -p dev.dt.kinopub -a dev.dt.kinopub.ART_OVER_YOUTUBE`.
+- **Natapub: not possible** — a Tizen web app cannot see other apps' playback or draw over them.
+- Feasibility probe first (2026-12-18, throwaway `dev.dt.ytprobe`): both permissions grant over adb on
+  Google TV SDK 34; YouTube's title is empty for the first ~20 s of a video; the session vanished for ~17 s
+  when the owner picked another video by hand.
