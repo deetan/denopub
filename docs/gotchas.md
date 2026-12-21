@@ -163,6 +163,10 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   or the up half reaches YouTube.
 - **adb "No route to host" while ping works** (2026-12-18): the running adb server had lost macOS
   local-network access; `adb kill-server && adb start-server` from the shell fixed it.
+- **adb connect fails, log says `CERTIFICATE_UNKNOWN`** (2026-12-21; log: `$TMPDIR/adb.<uid>.log`): the TV
+  no longer accepts this Mac's key; pair again (`scripts/tv.sh pair <ip:port> <code>`).
+- **YouTube stops after each video under the paintings** (2026-12-21): YouTube's own Autoplay setting was
+  off. Turn it on in YouTube → Settings → Autoplay; denopub sends YouTube no commands.
 
 ## Movies service moved: den.tanaev.su → tanaev.dev (2026-12-12)
 `den.tanaev.su` answers 301 to `tanaev.dev`. OkHttp follows a 301 on a POST as a **GET**, so

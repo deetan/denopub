@@ -311,3 +311,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner on installing it on the Samsung (2026-12-18): "не инсталлируй, просто сделай новую версию и положи, само
   обновится". Natapub has no self-update (installed by hand, tizen/natapub/README.md), so the air label is in
   `main` and reaches the Samsung with the next `tizen/natapub/deploy.sh`; denopub v0.3.20 self-updates.
+
+## 2026-12-21 — YouTube stopping between videos: YouTube's Autoplay, no denopub code
+- Owner: YouTube on the Chromecast stopped after a video ended under the paintings; asked for "какой-нибудь
+  autoplay". After turning on YouTube's own Autoplay setting: "О, заработало, спасибо! Поставил автоплей".
+- Why: the built-in setting solves it, so denopub does not send "next" to YouTube's media session.
