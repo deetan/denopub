@@ -20,12 +20,6 @@ function resumeSec(v: Video): number {
 }
 const watchedV = (v: Video) => !!v.watching && v.watching.status === 1;
 
-function allVideos(it: Item): Video[] {
-  const eps: Video[] = [];
-  (it.seasons || []).forEach((s) => s.episodes.forEach((e) => eps.push(e)));
-  return eps.concat(it.videos || []);
-}
-
 function isFullyWatched(it: Item): boolean {
   if ((it.seasons || []).length) return (it.seasons || []).every((s) => s.episodes.every(watchedV));
   const vs = it.videos || [];
@@ -161,9 +155,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
   const seasons = item ? (item.seasons || []) : [];
   const episodes = seasons.filter((s) => s.number === season)[0] ? seasons.filter((s) => s.number === season)[0].episodes : [];
   const fullyWatched = item ? isFullyWatched(item) : false;
-  const watching = item
-    ? (isSerial(item) && item.in_watchlist === true) || (allVideos(item).some((v) => resumeSec(v) > 0 || watchedV(v)) && !fullyWatched)
-    : false;
+  const watching = item ? repo.isOnContinue(item) : false;
 
   // Focus rows, top to bottom.
   const rows: FocusRow[] = [];

@@ -82,6 +82,7 @@ fun DetailsScreen(
     var item by remember { mutableStateOf<Item?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var wishlisted by remember { mutableStateOf<Boolean?>(null) }
+    var watching by remember { mutableStateOf(false) } // on the Continue row; read together with [item]
     var message by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf<Pair<String, List<MenuAction>>?>(null) }
     var showPlot by remember { mutableStateOf(false) }
@@ -97,7 +98,9 @@ fun DetailsScreen(
         var wait = 5_000L
         while (true) {
             try {
-                item = c.repository.item(id); error = null; break
+                val loaded = c.repository.item(id)
+                watching = c.repository.isOnContinue(loaded)
+                item = loaded; error = null; break
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -203,11 +206,6 @@ fun DetailsScreen(
     }
     val resume = remember(it) { resumeTarget(it) }
     val fullyWatched = remember(it) { isFullyWatched(it) }
-    // "Watching" = on the Continue row: subscribed serial, or any progress that isn't finished.
-    val watching = remember(it) {
-        val touched = (it.seasons.flatMap { s -> s.episodes } + it.videos).any { v -> resumeSec(v) > 0 || v.watching?.status == 1 }
-        (it.isSerial && it.inWatchlist == true) || (touched && !isFullyWatched(it))
-    }
     LaunchedEffect(it.id) { runCatching { playFocus.requestFocus() } }
     LaunchedEffect(it) {
         if (!rateIfDone) return@LaunchedEffect

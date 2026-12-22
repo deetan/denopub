@@ -867,12 +867,29 @@ export async function setWatching(item: Item, on: boolean): Promise<boolean> {
   return on;
 }
 
+/**
+ * Is this title on Home's Continue row? Decides the title card's "Watching ✓" (OK removes) vs "Started
+ * watching" (OK adds), so it must agree with continueWatching(). A serial with an old season watched and
+ * a new one out (Sugar) is not on the row by itself: "touched" alone left it with no way to be added.
+ */
+export function isOnContinue(it: Item): boolean {
+  if (isSerial(it) && it.in_watchlist === true) return true;
+  const videos = concat((it.seasons || []).map((s) => s.episodes || [])).concat(it.videos || []);
+  if (videos.length && videos.every((v) => !!v.watching && v.watching.status === 1)) return false;
+  if (prefs.startedAt()[it.id] || prefs.playedAt()[it.id]) return true;
+  if (!isSerial(it)) return videos.some((v) => !!v.watching && (v.watching.status === 1 || (v.watching.time || 0) > 0));
+  const h = cachedHome();
+  return !!h && h.continueWatching.some((e) => e.itemId === it.id);
+}
+
 /** Drop from Continue on kino.pub: clear history and unsubscribe a serial. */
 export async function removeFromContinue(id: number): Promise<void> {
   prefs.markStarted(id, false);
   prefs.markPlayed(id, false);
   positions.remove(id, null, null);
   await kp.clearHistory(id);
+  const h = cachedHome(); // isOnContinue() reads it before the next Home reload
+  if (h) prefs.saveCache('home', slimHome(Object.assign({}, h, { continueWatching: h.continueWatching.filter((e) => e.itemId !== id) })));
   try {
     const item = await kp.item(id);
     if (isSerial(item) && item.in_watchlist === true) await kp.toggleWatchlist(id);

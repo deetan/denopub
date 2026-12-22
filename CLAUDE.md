@@ -64,7 +64,8 @@ the Natapub home bar.
   every id in `continue: N candidates` gets one `continue: order`/`dropped`/`failed` line. Test: `R2_*`.
 - R3 «Начал смотреть» puts a title on Continue even with zero progress (the Spider-Man films;
   `explicit` in `resumeEntry`, local stamp for movies; the stamp never expires) — check: start an
-  unwatched film, reload Home, it is first in «Фильмы». Test: `R3_*`.
+  unwatched film, reload Home, it is first in «Фильмы». The title card's «Смотрю ✓» must agree with the
+  row (`isOnContinue`; Sugar, new season out). Test: `R3_*`, `TitleCardContinueTest`.
 - R4 A wishlist removal sticks (the Formula 1 film came back): removal repeats until
   `get-item-folders` confirms — check: `bookmarks/remove-item … ->` lines, no `wishlist: … still in
   folder`, the title stays gone after a Home reload; removing the last item leaves the row empty.

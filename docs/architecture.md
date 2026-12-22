@@ -190,7 +190,10 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   (`AnimatedVisibility`). Back: panel → OSD, scrub → cancel, else exit.
 - **Title card** (`DetailsScreen`): poster, facts, Russian plot (kino.pub) + English plot (IMDb) —
   the plot block is focusable, OK opens the full text; action row (play/resume, wishlist,
-  "Начал смотреть"/"Смотрю ✓", watched, IMDb rating). **Movies**: trailer chips (kino.pub
+  "Начал смотреть"/"Смотрю ✓", watched, IMDb rating). "Смотрю ✓" means **on the Continue row**
+  (`Repository.isOnContinue`: subscribed, stamped here, in the row Home last loaded, or a film in
+  progress), not "has watched episodes": a serial with season 1 watched and a new season out is not on
+  the row, so the button must offer to add it (Sugar, 2026-12-22). **Movies**: trailer chips (kino.pub
   `items/trailer` + IMDb trailers/teasers via `data/api/ImdbClient.kt`, unofficial GraphQL
   `caching.graphql.imdb.com` — imdb.com HTML is behind an anti-bot wall) played in `TrailerScreen`.
   **Serials** (owner 2026-12-08: the episode list was nearly invisible): no trailer row; season chips

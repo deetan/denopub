@@ -6,11 +6,13 @@ import dev.dt.kinopub.data.api.KinopubService
 import dev.dt.kinopub.data.api.Video
 import dev.dt.kinopub.data.api.WatchingInfo
 import dev.dt.kinopub.data.prefs.RepoPrefs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Where to start playback: one tap on a home card goes straight here. */
 @kotlinx.serialization.Serializable
@@ -742,12 +744,37 @@ class Repository(
         return on
     }
 
+    /**
+     * Is this title on Home's Continue row? Decides the title card's «Смотрю ✓» (OK removes) vs
+     * «Начал смотреть» (OK adds), so it must agree with [continueWatching]. A serial with an old season
+     * watched and a new one out (Sugar, 2026-12-22) is not on the row by itself: judging by "touched"
+     * alone showed «Смотрю ✓» and left no way to add it. Serials without a subscription or a local
+     * stamp (Foundation, R5) are looked up in the Continue row Home last loaded.
+     */
+    suspend fun isOnContinue(item: Item): Boolean {
+        val videos = item.seasons.flatMap { it.episodes } + item.videos
+        val finished = videos.isNotEmpty() && videos.all { it.watching?.status == 1 }
+        val subscribed = item.isSerial && item.inWatchlist == true
+        val stamped = item.id in prefs.startedAt() || item.id in prefs.playedAt()
+        val on = when {
+            subscribed -> true
+            finished -> false
+            stamped -> true
+            item.isSerial -> withContext(Dispatchers.IO) { cachedHome() }?.continueWatching.orEmpty().any { it.itemId == item.id }
+            else -> videos.any { v -> v.watching?.let { it.status == 1 || it.time > 0 } == true }
+        }
+        android.util.Log.i("denopub", "continue: card ${item.id} on=$on (in_watchlist=${item.inWatchlist} stamped=$stamped finished=$finished)")
+        return on
+    }
+
     /** Drop from Continue on kino.pub: clear history and unsubscribe a serial. */
     suspend fun removeFromContinue(itemId: Long) {
         prefs.markStarted(itemId, false)
         prefs.markPlayed(itemId, false)
         positions.removeItem(itemId)
         api.clearHistory(itemId)
+        // [isOnContinue] reads the cached row before the next Home reload.
+        cacheLock.withLock { cachedHome()?.let { h -> saveHome(h.copy(continueWatching = h.continueWatching.filter { it.itemId != itemId })) } }
         runCatching {
             val item = api.item(itemId)
             if (item.isSerial && item.inWatchlist == true) api.toggleWatchlist(itemId)

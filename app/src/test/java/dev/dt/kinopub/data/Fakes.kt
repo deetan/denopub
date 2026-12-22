@@ -84,7 +84,16 @@ class FakeKinopub : KinopubService {
         net(); if (markTimeFails) throw IOException("HTTP 502 on toggle")
         marks += "$id s${season ?: 0}e$video ${if (watched) "watched" else "unwatched"}"
     }
-    override suspend fun toggleWatchlist(id: Long): Boolean { net(); return true }
+    val toggleCalls = AtomicInteger()
+    /** Like kino.pub: flips the item's flag and moves the serial between the two /watching/serials lists. */
+    override suspend fun toggleWatchlist(id: Long): Boolean {
+        net(); toggleCalls.incrementAndGet()
+        val it = items[id] ?: return true
+        val on = it.inWatchlist != true
+        items[id] = it.copy(inWatchlist = on)
+        serials = serials.filter { s -> s.id != id } + if (on) listOf(WatchingSerial(id, it.title, it.type, subscribed = true)) else emptyList()
+        return on
+    }
     override suspend fun clearHistory(itemId: Long) = net()
 
     override suspend fun bookmarkFolders(): List<BookmarkFolder> { net(); return folders }
