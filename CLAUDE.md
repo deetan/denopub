@@ -39,6 +39,8 @@ wishlist stay on kino.watch (the source of truth for them).
   (fake kino.pub behind `KinopubService`, fake `RepoPrefs`, fixed clock); one test per regression guard,
   named after its id (`R2_…`). Run before every commit that touches Continue, Home or the wishlist.
 
+- Check: `bin/probe` (release, tests, TV; read-only); what to run when: `.claude/skills/verify/SKILL.md`.
+
 ## Hard rules
 - The TV and the emulator use the owner's **real** kino.pub account: screenshot before every OK /
   long-press sent through adb; after a test playback, seek back to where it was (owner's rule, R9).

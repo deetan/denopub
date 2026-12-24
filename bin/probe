@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Can the TV update itself to this code? Checks the public GitHub release that the app's updater reads, the code since
+# that release, and the last local test run and build. Read-only: it does not build, and never connects to a device.
+# If the TV is ALREADY connected in adb, it also reads the installed version and the app's error lines.
+# <= 15 s; first line OK | WARN | FAIL, exit 1 only on FAIL.
+# Env (tests): PROBE_API=https://api.github.com
+set -uo pipefail
+cd "$(dirname "$0")/.."
+API="${PROBE_API:-https://api.github.com}" REPO=deetan/denopub PKG=dev.dt.kinopub
+export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
+export PATH="$PATH:$ANDROID_HOME/platform-tools"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout(1)
+
+bad='' odd='' body=''
+say() { body+="$*"$'\n'; }
+fail() { bad+="${bad:+; }$*"; }
+warn() { odd+="${odd:+; }$*"; }
+
+name=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+vcode=$(sed -nE 's/^ *versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)
+say "code: $name ($vcode), HEAD $(git rev-parse --short HEAD)"
+
+http=$(curl -s -m 8 -o "$T/rel" -w '%{http_code}' -H 'Accept: application/vnd.github+json' "$API/repos/$REPO/releases/latest")
+case "$http" in
+  200)
+    tag=$(jq -r .tag_name "$T/rel")
+    asset=$(jq -r '[.assets[] | select(.name | test("^denopub-[0-9.]+-[0-9]+\\.apk$"))][0] // empty | "\(.name) \(.size) \(.browser_download_url)"' "$T/rel")
+    read -r file size url <<<"$asset"
+    if [[ -z "${file:-}" ]]; then fail "release $tag has no denopub-<version>-<code>.apk, the TV cannot update"
+    else
+      dl=$(curl -sIL -m 6 -o /dev/null -w '%{http_code}' "$url")
+      say "release: $tag, $file, $((size / 1024)) KB, download $dl"
+      [[ "$dl" == 200 ]] || fail "the release APK does not download ($dl)"
+      [[ "$file" == "denopub-$name-$vcode.apk" ]] || warn "the code says $name ($vcode), the release is $file"
+    fi
+    if git rev-parse -q --verify "$tag^{commit}" >/dev/null; then
+      n=$(git rev-list --count "$tag..HEAD" -- app/src app/build.gradle.kts gradle)
+      say "app commits not released yet: $n"
+    else say "app commits since $tag: NOT CHECKED (git fetch --tags)"; warn "unreleased commits not checked"; fi ;;
+  403 | 429) say "release: NOT CHECKED (GitHub rate limit)"; warn "release not checked" ;;
+  000) fail "GitHub does not answer" ;;
+  *) fail "no latest release ($http)" ;;
+esac
+
+res=$(ls -d app/build/test-results/test*UnitTest 2>/dev/null)
+if [[ -n "$res" ]]; then
+  read -r total broken < <(cat app/build/test-results/test*UnitTest/*.xml | perl -ne 'if (/<testsuite /) { /tests="(\d+)"/ and $t += $1; /failures="(\d+)"/ and $f += $1; /errors="(\d+)"/ and $f += $1 } END { print $t + 0, " ", $f + 0, "\n" }')
+  newer=$(find app/src app/build.gradle.kts -type f -newer "$(ls -t app/build/test-results/test*UnitTest/*.xml | head -1)" | wc -l | tr -d ' ')
+  say "last unit test run here: $total tests, $broken failed; source files changed since: $newer"
+  [[ "$broken" == 0 ]] || fail "$broken unit tests failed in the last run"
+else say "unit tests: NOT RUN in this checkout"; fi
+
+apk=app/build/outputs/apk/release/app-release.apk
+signer=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)/apksigner
+if [[ -f $apk && -x $signer ]]; then
+  want=$(sed -n 's/^CERT_SHA256=//p' scripts/release.sh)
+  got=$(limit 8 "$signer" verify --print-certs $apk 2>/dev/null | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]+).*/\1/p' | head -1)
+  if [[ -z "$got" ]]; then say "local release APK: signature NOT CHECKED"
+  elif [[ "$got" == "$want" ]]; then say "local release APK: signed with the TV's key"
+  else say "local release APK: WRONG signing key"; warn "the local APK is signed with another key, the TV would refuse it"; fi
+fi
+
+# Only the TV this checkout knows, only if somebody connected it before. No emulator or phone is touched.
+tv=$(cat .tv-address 2>/dev/null)
+if [[ -n "$tv" ]] && limit 4 adb devices 2>/dev/null | grep -q "^$tv[[:space:]]*device"; then
+  inst=$(limit 5 adb -s "$tv" shell dumpsys package $PKG | sed -nE 's/^ *versionName=(.*)/\1/p' | head -1 | tr -d '\r')
+  errs=$(limit 5 adb -s "$tv" logcat -d -t 2000 '*:E' 2>/dev/null | grep -cE "denopub|$PKG")
+  say "TV: denopub ${inst:-not found}, error lines in the recent log: ${errs:-?}"
+  [[ "$inst" == "$name" ]] || warn "the TV runs ${inst:-nothing}, the code is $name"
+else say "TV: NOT CHECKED (not connected in adb)"; fi
+say "not covered: kino.pub itself, playback, Natapub (tizen/)"
+
+why="$bad${bad:+${odd:+; }}$odd"
+{ if [[ -n "$bad" ]]; then echo "FAIL $why"; elif [[ -n "$odd" ]]; then echo "WARN $why"; else echo "OK release $name is what the code says and can be downloaded"; fi; printf '%s' "$body"; } | head -c 1900
+[[ -z "$bad" ]]
