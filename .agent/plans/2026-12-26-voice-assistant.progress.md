@@ -12,3 +12,8 @@
 - 2026-12-26 T1: with the Chromecast Remote, Russian works from a sideloaded app: Katniss «посмотреть сегодня вечером детей», default «хочу посмотреть
   какой-нибудь». But 4 of 6 tries gave error 7; the level is low (rms 100-330, peak ~1000 of 32767) and the recognisers stop at the first
   short pause. Now testing: record ourselves, amplify, stop after 2 s of silence, pass the recording through EXTRA_AUDIO_SOURCE.
+- 2026-12-26 T1: recording ourselves and passing it through EXTRA_AUDIO_SOURCE works in both recognisers: 2 of 4 recordings gave the exact phrase
+  «Что посмотреть с ребёнком про Новый год» in all four variants, amplified or not (so the low level is not the cause). Traps: the final result can
+  be an empty string while the last partial holds the full text; the other 2 recordings lost the sound over Bluetooth
+  (`AtvRemote.VoiceOverBle: 68160 dropped audio samples`, input falls back to the silent built-in mic). The remote has to be awake.
+  Test v4 keeps the partial, detects the dropout and reopens by itself. Next: owner tries several phrases, fresh batteries / closer.
