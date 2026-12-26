@@ -9,3 +9,6 @@
 - 2026-12-26 T1: web search at the owner's request. Nothing found that passes a TV remote's voice to a source over HDMI-CEC, and no report of a
   Hisense remote used with a Chromecast. Android TV remotes send voice over Bluetooth (ATVV service AB5E0001, not a standard profile): the Hisense
   remote would have to speak it; unknown, long shot. Google documents typing on the TV from the phone's keyboard (support.google.com/chromecast/answer/11221499).
+- 2026-12-26 T1: with the Chromecast Remote, Russian works from a sideloaded app: Katniss «посмотреть сегодня вечером детей», default «хочу посмотреть
+  какой-нибудь». But 4 of 6 tries gave error 7; the level is low (rms 100-330, peak ~1000 of 32767) and the recognisers stop at the first
+  short pause. Now testing: record ourselves, amplify, stop after 2 s of silence, pass the recording through EXTRA_AUDIO_SOURCE.
