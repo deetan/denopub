@@ -349,7 +349,7 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   продолжать диалог, уточняя запросы"; "чтобы она была везде".
 - Next step: a plan first (voice input on both TVs, where the Claude key lives; never in the public repo or the APK).
 - Plan drafted, awaiting the owner: `.agent/plans/2026-12-26-voice-assistant.md` (key on the movies server, Кинопоиск ratings
-  from kino.watch data, the phone as the Samsung's microphone if the TV has no dictation).
+  from kino.watch data).
 
 ## 2026-12-26 — Which left serials come back to Continue
 - Owner: "«Фандэйшн» я когда-то смотрел, но там вышел новый сезон, и, в принципе, хотелось бы досмотреть. «Уэнсдей» …
@@ -358,3 +358,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - So (implementer's rule, owner may overrule): the season before is watched in full and a later one has episodes
   left (also when it was started and left: Foundation S3) → on the row for 2 years after the last view.
   Not a season finished (Wednesday, 0 of 16 watched) → 120 days; everything watched (Andor) → off.
+
+## 2026-12-26 — Voice assistant: Android TV only
+- Owner: "Давай не будем ничего для Tizen делать, потому что он точно не позволяет voice input вообще, в принципе."
+- So: the assistant is not built in Natapub, in any form (no phone-as-microphone either). An exception to "every
+  feature goes into both apps", for the assistant only; other features still go into both.
