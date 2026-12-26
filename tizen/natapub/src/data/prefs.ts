@@ -71,6 +71,16 @@ export const prefs = {
     write('played_at', m);
   },
 
+  /** "Remove from Continue" stamps, epoch ms per title. */
+  removedAt(): Record<string, number> {
+    return read<Record<string, number>>('removed_at', {});
+  },
+  markRemoved(id: number): void {
+    const m = prefs.removedAt();
+    m[id] = Date.now();
+    write('removed_at', m);
+  },
+
   seenWishlist(): number[] {
     return read<number[]>('wishlist_seen', []);
   },
@@ -91,6 +101,16 @@ export const prefs = {
     if (hidden) s.push(id);
     write('good_hidden', s);
     log('good recent: ' + (hidden ? 'hidden ' : 'restored ') + id);
+  },
+
+  /** Titles marked watched here (last 500): kino.watch history does not list a bare watched toggle for sure. */
+  watchedHere(): number[] {
+    return read<number[]>('watched_here', []);
+  },
+  setWatchedHere(id: number, on: boolean): void {
+    const s = prefs.watchedHere().filter((x) => x !== id);
+    if (on) s.push(id);
+    write('watched_here', s.slice(-500));
   },
 
   cache<T>(key: string): T | null {

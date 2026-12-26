@@ -52,7 +52,7 @@ class AppContainer(app: Application) {
     val tokens = TokenStore(app)
     val api = KinopubApi(http, tokens)
     val prefs = LocalPrefs(app)
-    val repository = Repository(api, prefs, app.filesDir, scope = appScope).also { repo ->
+    val repository = Repository(api, prefs, app.filesDir, scope = appScope, exportDir = app.getExternalFilesDir(null)).also { repo ->
         // Positions kino.watch refused earlier (outage) go out after any call it answers, and at start.
         api.onSuccess = repo::flushSoon
         appScope.launch { repo.flushOutbox() }
@@ -68,6 +68,7 @@ class AppContainer(app: Application) {
     val art = dev.dt.kinopub.data.ArtCatalog(app, http)
     val weather = dev.dt.kinopub.data.Weather(http, app.filesDir)
     val recs = dev.dt.kinopub.data.Recommender(api, dev.dt.kinopub.data.api.MoviesRecs(http), app.filesDir, appScope)
+        .also { repository.onTitleWatched = it::watched }
 
     /** A "resume this" request from a deep link (Google TV Continue watching row). */
     val pendingPlay = kotlinx.coroutines.flow.MutableStateFlow<dev.dt.kinopub.data.ResumeTarget?>(null)

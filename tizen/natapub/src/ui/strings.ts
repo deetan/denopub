@@ -150,6 +150,7 @@ export const S = {
   skipIntro: 'Skip intro',
   skipCredits: 'Skip credits',
   skipToNext: 'Next episode ›',
+  finishFilm: 'Finish watching',
   sec: (n: number | string) => n + ' s',
   min: (n: number) => n + ' min',
   minSec: (m: number, s: number) => m + ' min ' + s + ' s',

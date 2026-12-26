@@ -159,7 +159,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const loading = useRef(false);
   const [, setHiddenTick] = useState(0); // re-render after "Remove from list" / ↻
 
-  const rows = data ? rowsOf(data) : [];
+  const rows = data ? rowsOf(repo.withoutGone(data)) : [];
 
   async function classifyNewTitles(d: HomeData) {
     const unknown = repo.unclassified(d.continueWatching);
@@ -187,6 +187,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       log('home: loaded in', Date.now() - t0, 'ms;', d.continueWatching.length, 'continue,', d.wishlist.length, 'wishlist');
       publishPreview(d);
       classifyNewTitles(d);
+      repo.scanSerials().then((found) => { if (found) refresh(); });
     } catch (e) {
       setError((e as Error).message);
       log('home: failed', (e as Error).message);
@@ -231,7 +232,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   }, [data]);
 
   // The hero describes the last focused continue card.
-  const heroEntry = fCard && fCard.kind === 'c' ? fCard.e : hero || (data && data.continueWatching[0]) || null;
+  const heroEntry = fCard && fCard.kind === 'c' ? fCard.e : (hero && rows.some((r) => r.continue && r.cards.some((x) => cardId(x) === hero.itemId)) ? hero : null) || (data && repo.withoutGone(data).continueWatching[0]) || null;
   useEffect(() => {
     if (fCard && fCard.kind === 'c' && fCard.e !== hero) setHero(fCard.e);
     // Wishlist "new" = focused for 1.5 s on the TV.
@@ -272,7 +273,11 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const setWishlisted = (id: number, on: boolean) =>
     act(on ? S.addedToWishlist : S.removedFromWishlist, () => repo.setWishlisted(id, on));
   const setWatching = (id: number) => act(S.addedToContinue, async () => repo.setWatching(await kp.item(id), true));
-  const setItemWatched = (id: number) => act(S.markedWatched, async () => repo.setItemWatched(await kp.item(id), true));
+  /** The card leaves on the press; focus takes the next one in its row (by column, see fCol). */
+  const setItemWatched = (id: number) => {
+    act(S.markedWatched, () => repo.markItemWatched(id));
+    setHiddenTick((n) => n + 1);
+  };
 
   /** Every kino.pub list with a tick where the title is; OK toggles that list (the site's dropdown). */
   function listsMenu(id: number, title: string) {

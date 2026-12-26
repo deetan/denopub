@@ -143,9 +143,42 @@ class ContinueGuardsTest {
         assertEquals(emptyList<ContinueEntry>(), repo.continueWatching())
     }
 
-    @Test fun R5_unsubscribedSerialWithoutAHalfWatchedEpisode_isNot() = runTest {
-        // Recently touched, but only whole episodes watched and then left: not "in progress".
-        unsubscribed(702, "Abandoned", touchedDaysAgo = 10, 1 to 3000, -1 to 0)
+    @Test fun R5_unsubscribedSerial_lastEpisodeWatchedToItsEnd_isOnContinue() = runTest {
+        // Owner, 2026-12-26: a serial he follows was nowhere to be found; it is "in progress" between episodes too.
+        unsubscribed(702, "Between episodes", touchedDaysAgo = 10, 1 to 3000, -1 to 0)
+        assertEquals(2, repo.continueWatching().single().target.episode)
+    }
+
+    @Test fun R5_newSeasonOfASerialKinoWatchListsNowhere_isOnContinue() = runTest {
+        // The Pitt: season 1 watched 20 months ago, season 2 out; only an old history page knows it.
+        fun eps(st: Int, at: Long?) = (1..2).map { dev.dt.kinopub.data.api.WatchingVideo(id = it.toLong(), number = it, duration = 3000, status = st, updated = at) }
+        val pitt = serialItem(705, "The Pitt").also { api.items[705] = it }
+        val at = (NOW_MS - 600 * DAY_MS) / 1000
+        api.watchingInfo[705] = dev.dt.kinopub.data.api.WatchingInfo(seasons = listOf(
+            dev.dt.kinopub.data.api.WatchingSeason(number = 1, episodes = eps(1, at)), dev.dt.kinopub.data.api.WatchingSeason(number = 2, episodes = eps(-1, null))))
+        api.historyPages = (1..3).associateWith { listOf(history(movieItem(it.toLong()), NOW_MS - it * DAY_MS)) } + (4 to listOf(history(pitt, at * 1000)))
+        val r = repo
+        assertEquals(emptyList<Long>(), r.continueWatching().map { it.itemId })
+        assertTrue(r.refreshArchive())
+        val e = r.continueWatching().single()
+        assertEquals(705L to 2, e.itemId to e.target.season)
+        assertEquals(4, r.archive.data().views.size)
+        // kino.watch gone: the copy stays, on disk too.
+        api.offline = true
+        r.archive.refresh(force = true)
+        assertEquals(4, repo.archive.data().views.size)
+        assertEquals("The Pitt", repo.archive.data().titles.getValue(705).title)
+    }
+
+    @Test fun R5_unsubscribedSerial_allWatched_isNot() = runTest {
+        unsubscribed(703, "Finished", touchedDaysAgo = 10, 1 to 3000, 1 to 3000)
+        assertEquals(emptyList<ContinueEntry>(), repo.continueWatching())
+    }
+
+    @Test fun R5_unsubscribedSerial_removedFromContinue_staysOff() = runTest {
+        unsubscribed(704, "Removed", touchedDaysAgo = 10, 1 to 3000, -1 to 0)
+        api.items[704] = serialItem(704)
+        repo.removeFromContinue(704) // kino.watch may keep the watched marks after a history clear
         assertEquals(emptyList<ContinueEntry>(), repo.continueWatching())
     }
 }

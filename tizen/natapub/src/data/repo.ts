@@ -70,7 +70,7 @@ export function isKidsContent(item: Item): boolean {
 }
 
 const DAY = 24 * 3600 * 1000;
-const MID_ONLY_MAX_AGE_MS = 120 * DAY;
+const UNSUBSCRIBED_MAX_AGE_MS = 120 * DAY;
 const WISHLIST_TITLE = 'Wishlist';
 // In priority order. Natapub's kino.pub account keeps its to-watch list in "watch" (owner, 2026-11-21);
 // the Android names follow, and "Wishlist" is created only if none exists.
@@ -92,6 +92,55 @@ export function cachedHome(): HomeData | null {
   });
   return Object.assign({}, h, { continueWatching: cont });
 }
+
+// ---------- just marked watched (owner, 2026-12-26) ----------
+
+/**
+ * Titles just marked watched: off Continue, "Last 2 years' best" and "Similar" from the press on,
+ * whatever stale data lands meanwhile. A failed write, un-marking, "Started watching" or playing it
+ * again takes the id out; a serial also leaves after the next Home load (it may get new episodes).
+ */
+const gone: Record<number, boolean> = {};
+const goneSerials: Record<number, boolean> = {}; // accepted by kino.watch
+function unhide(id: number): void {
+  delete gone[id];
+  delete goneSerials[id];
+}
+
+/** Home without those titles; the wishlist and other folders stay as they are. */
+export function withoutGone(d: HomeData): HomeData {
+  if (!Object.keys(gone).length) return d;
+  return Object.assign({}, d, {
+    continueWatching: d.continueWatching.filter((e) => !gone[e.itemId]),
+    goodRecent: (d.goodRecent || []).filter((it) => !gone[it.id]),
+    similar: (d.similar || []).filter((x) => !gone[x.item.id]),
+  });
+}
+
+/** Patches the caches that would bring a watched title back: the cached Home (R6) and the pool (6 h). */
+function patchWatched(id: number, isSer: boolean, watched: boolean): void {
+  prefs.setWatchedHere(id, watched);
+  if (!watched) return;
+  gone[id] = true;
+  if (goodPool) goodPool = goodPool.filter((x) => x.id !== id);
+  const h = cachedHome();
+  if (h) prefs.saveCache('home', slimHome(withoutGone(h)));
+  if (isSer) goneSerials[id] = true;
+}
+
+/** From a Home card: hidden before the item itself is even read; back if the write fails. */
+export async function markItemWatched(id: number): Promise<void> {
+  gone[id] = true;
+  try {
+    await setItemWatched(await kp.item(id), true);
+  } catch (e) {
+    unhide(id);
+    throw e;
+  }
+}
+
+/** A film finished in the player: off the lists at once; the write is saveWatched's. */
+export const filmFinished = (it: Item): void => patchWatched(it.id, false, true);
 
 // ---------- progress: local first, kino.watch as backup (outbox) ----------
 
@@ -127,6 +176,7 @@ export const rememberTitle = (it: Item) => positions.putTitle(it);
 
 /** The player's save: on the TV at once, pending until sendPosition. */
 export function savePosition(itemId: number, season: number | null, episode: number, sec: number, durationSec: number): void {
+  if (gone[itemId]) unhide(itemId); // watching it again
   positions.put({ itemId, season, episode, sec, durationSec, atMs: Date.now(), pending: true, watched: false });
 }
 
@@ -241,7 +291,7 @@ function localEntry(t: LocalTitle, local: LocalPosition[], isKids: boolean): Con
     info = { id: t.itemId, videos: [], seasons: Object.keys(bySeason).map(Number).sort((a, b) => a - b).map((n) => ({ number: n, episodes: bySeason[n] })) };
   } else info = { id: t.itemId, videos: t.videos.map(wv), seasons: [] };
   const it = { id: t.itemId, title: t.title, type: t.isSerial ? 'serial' : 'movie', posters: t.posterWide ? { wide: t.poster || undefined } : { big: t.poster || undefined } } as Item;
-  const e = resumeEntry(it, overlayWatching(info, local), 0, true, false);
+  const e = resumeEntry(it, overlayWatching(info, local), 0, true);
   if (!e) return null;
   e.isKids = isKids;
   e.lastActivityMs = maxOf(local.map((p) => p.atMs));
@@ -290,6 +340,7 @@ function localContinue(have: Record<number, boolean>): ContinueEntry[] {
  */
 export async function home(): Promise<HomeData> {
   const prev = cachedHome();
+  const settled = Object.keys(goneSerials);
   flushOutbox().catch(() => undefined); // unsent positions go out alongside the rows
   // A failed Continue keeps the previous row (R6) plus titles played here since (local-first).
   const prevCont = (prev ? prev.continueWatching : []).slice();
@@ -320,7 +371,8 @@ export async function home(): Promise<HomeData> {
   // "Last 2 years' best" loads apart (refreshGoodPool): up to 40 pages must not hold up the rows.
   const latest = cachedHome();
   const good = goodPool || (latest && latest.goodRecent) || (prev && prev.goodRecent) || [];
-  const d: HomeData = { continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: good, similar: sim, lists };
+  settled.forEach((id) => unhide(+id)); // this load asked kino.watch after they were marked
+  const d = withoutGone({ continueWatching: r[0], wishlist: r[1], freshMovies: r[2], freshSerials: r[3], hot: r[4], goodRecent: good, similar: sim, lists });
   prefs.saveCache('home', slimHome(d));
   return d;
 }
@@ -339,8 +391,9 @@ export function refreshGoodPool(): Promise<Item[]> {
   if (goodLoading) return goodLoading;
   const c = cachedHome();
   const old = goodPool || (c && c.goodRecent) || [];
-  goodLoading = goodRecent().then((pool) => {
-    if (!pool.length) return old;
+  goodLoading = goodRecent().then((all) => {
+    if (!all.length) return old;
+    const pool = all.filter((it) => !gone[it.id]); // marked watched while this was loading
     goodPool = pool;
     goodPoolAt = Date.now();
     const cur = cachedHome();
@@ -452,6 +505,7 @@ export async function goodRecent(): Promise<Item[]> {
   h1.concat(h2).forEach((h) => (touched[h.item.id] = true));
   unfinished.forEach((m) => (touched[m.id] = true));
   Object.keys(prefs.startedAt()).concat(Object.keys(prefs.playedAt())).forEach((k) => (touched[+k] = true));
+  prefs.watchedHere().forEach((id) => (touched[id] = true));
   const out = kept.filter((it) => hidden.indexOf(it.id) < 0 && !touched[it.id]);
   log('good recent: ' + from + '-' + to + ' pages ' + pagesRead + ', read ' + read + ', kept ' + out.length +
     ' (watched/started ' + kept.filter((it) => touched[it.id]).length + ', hidden ' + kept.filter((it) => hidden.indexOf(it.id) >= 0).length + ')' +
@@ -479,6 +533,7 @@ export async function similarRecent(): Promise<SimilarEntry[]> {
   const touched: Record<number, boolean> = {};
   history.forEach((h) => { touched[h.item.id] = true; });
   unfinished.forEach((m) => { touched[m.id] = true; });
+  prefs.watchedHere().forEach((id) => { touched[id] = true; });
   const seeds: Item[] = [];
   history.forEach((h) => {
     const it = h.item;
@@ -506,6 +561,63 @@ export async function similarRecent(): Promise<SimilarEntry[]> {
 
 /** "Рус / Orig" → "Рус". */
 const displayName = (title: string): string => title.split(' / ')[0].trim();
+
+/** A finished season with the next one out stays longer on Continue: seasons are a year or more apart. */
+const NEW_SEASON_MAX_AGE_MS = 730 * 24 * 3600 * 1000;
+const SERIAL_SCAN_MS = 7 * 24 * 3600 * 1000;
+const SCAN_PAGES = 100;
+
+/** A whole season watched and the one after it unfinished: The Pitt, Foundation (Archive.kt). */
+function newSeasonWaiting(info: WatchingInfo): boolean {
+  const flat: [number, WatchingVideo][] = [];
+  info.seasons.slice().sort((a, b) => a.number - b.number).forEach((s) => {
+    s.episodes.slice().sort((a, b) => a.number - b.number).forEach((e) => flat.push([s.number, e]));
+  });
+  let i = -1;
+  flat.forEach(([, e], k) => { if (e.status === 1 || e.time > 0) i = k; });
+  if (i < 0) return false;
+  const next = flat.slice(i).filter(([, e]) => e.status !== 1)[0];
+  if (!next) return false;
+  const earlier = flat.filter(([n]) => n > 0 && n < next[0]);
+  if (!earlier.length) return false;
+  const before = earlier[earlier.length - 1][0];
+  return earlier.filter(([n]) => n === before).every(([, e]) => e.status === 1);
+}
+
+interface SerialScan { at: number; waiting: Item[] }
+const waitingSerials = (): Item[] => (prefs.cache<SerialScan>('serial_scan') || { waiting: [] as Item[] }).waiting;
+
+/**
+ * Once a week: every serial in the whole history whose next season is waiting, for Continue. A scan
+ * cut short by an outage changes nothing. Resolves true when it found new ones.
+ */
+export async function scanSerials(): Promise<boolean> {
+  const old = prefs.cache<SerialScan>('serial_scan');
+  if (old && Date.now() - old.at < SERIAL_SCAN_MS) return false;
+  const seen: Record<number, Item> = {};
+  try {
+    let prev = '';
+    for (let page = 1; page <= SCAN_PAGES; page++) {
+      const h = await kp.history(page);
+      const key = h.map((x) => x.item.id + ':' + x.last_seen).join();
+      if (!h.length || key === prev) break; // past the end: empty, or the last page again
+      prev = key;
+      h.forEach((x) => { if (isSerial(x.item)) seen[x.item.id] = x.item; });
+    }
+    const waiting: Item[] = [];
+    for (const k of Object.keys(seen)) {
+      const it = seen[+k];
+      if (newSeasonWaiting(await kp.watching(it.id, true))) waiting.push({ id: it.id, title: it.title, type: it.type, year: it.year, posters: it.posters } as Item);
+    }
+    prefs.saveCache('serial_scan', { at: Date.now(), waiting });
+    log('serial scan:', Object.keys(seen).length, 'serials, new season waiting:', waiting.map((x) => x.title).join(', '));
+    const had = (old ? old.waiting : []).map((x) => x.id);
+    return waiting.some((x) => had.indexOf(x.id) < 0);
+  } catch (e) {
+    log('serial scan: failed', (e as Error).message);
+    return false;
+  }
+}
 
 /**
  * Everything in progress, most recent first. History gives order and the last-touched episode;
@@ -562,12 +674,18 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
   history.forEach((h) => put(h.item));
   serials.filter((s) => s.subscribed).forEach((s) => put(listed[s.id]));
   movies.forEach((m) => put(listed[m.id]));
-  // Unsubscribed serials only with a half-watched episode touched in the last 120 days.
-  const midOnly: Record<number, boolean> = {};
+  // Unsubscribed serials with an episode left, touched in the last 120 days and not removed since
+  // (owner, 2026-12-26: also when the last episode was watched to its end).
+  const unsubscribed: Record<number, boolean> = {};
   serials.filter((s) => !s.subscribed).forEach((s) => {
-    if (put(listed[s.id])) midOnly[s.id] = true;
+    if (put(listed[s.id])) unsubscribed[s.id] = true;
   });
 
+  const removed = prefs.removedAt();
+  // Serials kino.watch lists nowhere: a season finished long ago, the next one out since (The Pitt).
+  waitingSerials().forEach((it) => {
+    if (put(it)) unsubscribed[it.id] = true;
+  });
   const kids = prefs.kidsFlags();
   log('continue:', order.length, 'candidates:', order.map((id) => id + ':' + candidates[id].title.substr(0, 16)).join(', '));
 
@@ -580,8 +698,8 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
       const updatedMs = maxOf(concat(info.seasons.map((s) => s.episodes)).concat(info.videos)
         .map((v) => (v.updated || 0) * 1000));
       updated[id] = updatedMs;
-      const stale = midOnly[id] && now - updatedMs > MID_ONLY_MAX_AGE_MS;
-      const e = stale ? null : resumeEntry(item, info, newCounts[id] || 0, !!(started[id] || played[id] || localAt[id]), !!midOnly[id]);
+      const stale = unsubscribed[id] && (now - updatedMs > (newSeasonWaiting(info) ? NEW_SEASON_MAX_AGE_MS : UNSUBSCRIBED_MAX_AGE_MS) || updatedMs <= (removed[id] || 0));
+      const e = stale ? null : resumeEntry(item, info, newCounts[id] || 0, !!(started[id] || played[id] || localAt[id]));
       if (!e) {
         log('continue: dropped', id, item.title, '(nothing to resume)');
         return null;
@@ -630,7 +748,7 @@ export async function continueWatching(limit = 80): Promise<ContinueEntry[]> {
  */
 export async function resumeFor(itemId: number): Promise<ResumeTarget | null> {
   const info = localOver(itemId, await kp.watching(itemId, true));
-  const e = resumeEntry({ id: itemId, title: '', posters: {} } as unknown as Item, info, 0, true, false);
+  const e = resumeEntry({ id: itemId, title: '', posters: {} } as unknown as Item, info, 0, true);
   return e ? e.target : null;
 }
 
@@ -651,7 +769,7 @@ export async function classifyKids(ids: number[]): Promise<number[]> {
  * [explicit]: started here ("Начал смотреть" or played). Then a title with no progress still gets
  * a card, from its first unwatched part/episode.
  */
-function resumeEntry(item: Item, info: WatchingInfo, newEpisodes: number, explicit: boolean, midEpisodeOnly: boolean): ContinueEntry | null {
+function resumeEntry(item: Item, info: WatchingInfo, newEpisodes: number, explicit: boolean): ContinueEntry | null {
   const p = item.posters || {};
   const poster = p.wide || p.big || p.medium || null;
   const base = { itemId: item.id, title: item.title, poster, posterWide: !!p.wide, isKids: false, lastActivityMs: 0 };
@@ -666,7 +784,6 @@ function resumeEntry(item: Item, info: WatchingInfo, newEpisodes: number, explic
       if (e.status === 1 || e.time > 0) lastTouched = i;
     });
     if (lastTouched < 0 && !explicit && newEpisodes === 0) return null;
-    if (midEpisodeOnly && !flat.some(([, e]) => e.time > 0 && e.status !== 1)) return null;
     const next = flat.slice(Math.max(lastTouched, 0)).filter(([, e]) => e.status !== 1)[0];
     if (!next) return null;
     const [season, ep] = next;
@@ -840,12 +957,20 @@ export const setSeasonWatched = (id: number, season: number, watched: boolean) =
 
 /** Whole title: every season of a serial, every part of a movie. */
 export async function setItemWatched(item: Item, watched: boolean): Promise<void> {
-  positions.remove(item.id, null, null);
-  if ((item.seasons || []).length) {
-    for (const s of item.seasons || []) await kp.setWatched(item.id, watched, s.number, null);
-  } else {
-    for (const v of item.videos || []) await kp.setWatched(item.id, watched, null, v.number);
+  if (watched) gone[item.id] = true;
+  try {
+    positions.remove(item.id, null, null);
+    if ((item.seasons || []).length) {
+      for (const s of item.seasons || []) await kp.setWatched(item.id, watched, s.number, null);
+    } else {
+      for (const v of item.videos || []) await kp.setWatched(item.id, watched, null, v.number);
+    }
+  } catch (e) {
+    if (watched) unhide(item.id);
+    throw e;
   }
+  if (!watched) unhide(item.id);
+  patchWatched(item.id, isSerial(item), watched);
 }
 
 /**
@@ -854,6 +979,7 @@ export async function setItemWatched(item: Item, watched: boolean): Promise<void
  */
 export async function setWatching(item: Item, on: boolean): Promise<boolean> {
   prefs.markStarted(item.id, on);
+  if (on) unhide(item.id);
   if (isSerial(item)) {
     const now = item.in_watchlist === true;
     return now !== on ? kp.toggleWatchlist(item.id) : now;
@@ -886,6 +1012,7 @@ export function isOnContinue(it: Item): boolean {
 export async function removeFromContinue(id: number): Promise<void> {
   prefs.markStarted(id, false);
   prefs.markPlayed(id, false);
+  prefs.markRemoved(id);
   positions.remove(id, null, null);
   await kp.clearHistory(id);
   const h = cachedHome(); // isOnContinue() reads it before the next Home reload

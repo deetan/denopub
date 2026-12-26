@@ -260,8 +260,11 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
       skipShown.current = activeKey;
     });
   }, [activeKey, bare]);
-  const canSkip = skipVisible && !!active && bare && !(ui && ui.error);
-  const skipLabel = !active ? '' : active.kind === 'recap' ? S.skipRecap : active.kind === 'intro' ? S.skipIntro
+  // A film's credits: "Finish watching" stays up until the end (nothing left to pause for).
+  const filmEnd = c ? c.filmEndMs() : null;
+  const canFinish = filmEnd != null && pos >= filmEnd && bare && !(ui && ui.error);
+  const canSkip = !canFinish && skipVisible && !!active && bare && !(ui && ui.error);
+  const skipLabel = canFinish ? S.finishFilm : !active ? '' : active.kind === 'recap' ? S.skipRecap : active.kind === 'intro' ? S.skipIntro
     : c && c.creditsLeadToNext(active) ? S.skipToNext : S.skipCredits;
 
   const arrows = (code: number) => code === KEY.LEFT || code === KEY.RIGHT;
@@ -324,7 +327,10 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
       if (e.code === KEY.UP) enterFine();
       else if (e.code === KEY.DOWN) setOverlay(serial ? 'controls' : 'osd');
       else if (arrows(e.code)) hold.handle(e, (code) => quickSeek(code === KEY.RIGHT), 400, 220);
-      else if (isOk(e.code) && canSkip && active) {
+      else if (isOk(e.code) && canFinish) {
+        c.finishFilm();
+        nav.back();
+      } else if (isOk(e.code) && canSkip && active) {
         log('skip: OK on', segText(active));
         setSkipVisible(false);
         c.skip(active);
@@ -345,7 +351,7 @@ export function Player({ nav, start }: { nav: Nav; start: ResumeTarget }) {
         <div class="t-title" style={{ color: 'var(--accent)', marginBottom: '8px' }}>{jumpLabel(jumpTotal)}</div>
         <SeekBar pos={pos} dur={dur} scrub={null} emphasized={false} />
       </div>
-      <div class={'skipbtn fade' + (canSkip ? ' show' : '')}>
+      <div class={'skipbtn fade' + (canSkip || canFinish ? ' show' : '')}>
         <span class="t-title">{skipLabel}</span>
         <span class="ok t-label">OK</span>
       </div>

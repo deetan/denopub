@@ -35,6 +35,9 @@ interface RepoPrefs {
     suspend fun playedAt(): Map<Long, Long>
     suspend fun markStarted(id: Long, on: Boolean)
     suspend fun markPlayed(id: Long, on: Boolean = true)
+    /** «Убрать из «Продолжить»» stamps: id → epoch ms. */
+    suspend fun removedAt(): Map<Long, Long>
+    suspend fun markRemoved(id: Long)
     suspend fun kidsFlags(): Map<Long, Boolean>
     suspend fun saveKidsFlags(flags: Map<Long, Boolean>)
     suspend fun seenWishlistIds(): Set<Long>
@@ -106,6 +109,20 @@ class LocalPrefs(private val context: Context) : RepoPrefs {
         context.localStore.edit { p ->
             val rest = p[kPlayed].orEmpty().filterNot { it.startsWith("$id:") }.toSet()
             p[kPlayed] = if (on) rest + "$id:${System.currentTimeMillis()}" else rest
+        }
+    }
+
+    private val kRemoved = stringSetPreferencesKey("removed_at") // "id:epochMs"
+
+    override suspend fun removedAt(): Map<Long, Long> =
+        context.localStore.data.first()[kRemoved].orEmpty().mapNotNull {
+            val (id, ts) = it.split(':').takeIf { p -> p.size == 2 } ?: return@mapNotNull null
+            (id.toLongOrNull() ?: return@mapNotNull null) to (ts.toLongOrNull() ?: 0L)
+        }.toMap()
+
+    override suspend fun markRemoved(id: Long) {
+        context.localStore.edit { p ->
+            p[kRemoved] = p[kRemoved].orEmpty().filterNot { it.startsWith("$id:") }.toSet() + "$id:${System.currentTimeMillis()}"
         }
     }
 

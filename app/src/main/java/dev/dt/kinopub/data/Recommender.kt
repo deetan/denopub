@@ -176,6 +176,23 @@ class Recommender(
     }
 
     /**
+     * Marked watched on the TV: out of every pool for good, without telling the movies service (that is
+     * [dismiss], «не моё»). The rows on screen are filtered by `Repository.gone`; changing them here
+     * would reshuffle them under the cursor. Waits for a running build, which replaces the whole cache.
+     */
+    fun watched(id: Long, on: Boolean) {
+        scope.launch {
+            lock.withLock {
+                cache = cache.copy(
+                    touched = if (on) cache.touched + id else cache.touched - id,
+                    rows = if (on) cache.rows.map { r -> r.copy(pool = r.pool.filter { it.item.id != id }) } else cache.rows,
+                )
+                runCatching { file.writeText(json.encodeToString(RecsCache.serializer(), cache)) }
+            }
+        }
+    }
+
+    /**
      * The kino.pub title for an IMDb one (search by [title], match by IMDb id), cached for good
      * (misses retried after a week); null when kino.pub doesn't have it. 429s back off 4/8/12 s.
      */

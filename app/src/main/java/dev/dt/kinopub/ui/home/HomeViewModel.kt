@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dt.kinopub.data.HomeData
 import dev.dt.kinopub.data.Repository
+import dev.dt.kinopub.data.withoutTitles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -19,13 +20,17 @@ data class HomeState(
     val goodHidden: Set<Long> = emptySet(),
     /** [goodHidden] as of the last Home load / ↻: these are left out of the row. */
     val goodGone: Set<Long> = emptySet(),
+    /** Just marked watched ([Repository.gone]): off the rows at once. */
+    val gone: Set<Long> = emptySet(),
 ) {
+    /** [data] as shown: without the titles just marked watched. */
+    val shown: HomeData? = data?.withoutTitles(gone)
     /** The «Лучшее за 2 года» cards on screen now. */
     val goodShown: List<dev.dt.kinopub.data.api.Item>
-        get() = dev.dt.kinopub.data.goodBatch(data?.goodRecent.orEmpty().filter { it.id !in goodGone }, goodBatch)
+        get() = dev.dt.kinopub.data.goodBatch(shown?.goodRecent.orEmpty().filter { it.id !in goodGone }, goodBatch)
     /** More than one batch: the row ends with ↻. */
     val goodHasMore: Boolean
-        get() = data?.goodRecent.orEmpty().count { it.id !in goodGone } > dev.dt.kinopub.data.RecsState.PER_ROW
+        get() = shown?.goodRecent.orEmpty().count { it.id !in goodGone } > dev.dt.kinopub.data.RecsState.PER_ROW
 }
 
 class HomeViewModel(
@@ -36,10 +41,11 @@ class HomeViewModel(
     /** Key of the last focused card ("c:<id>", "w:<id>", "<row>:<id>"), to restore on return. */
     var lastFocusKey: String? = null
 
-    private val _state = MutableStateFlow(HomeState(data = repo.cachedHome()))
+    private val _state = MutableStateFlow(HomeState(data = repo.cachedHome(), gone = repo.gone.value))
     val state: StateFlow<HomeState> = _state
 
     init {
+        viewModelScope.launch { repo.gone.collect { g -> _state.value = _state.value.copy(gone = g) } }
         viewModelScope.launch {
             val h = runCatching { repo.goodHidden() }.getOrDefault(emptySet())
             _state.value = _state.value.copy(goodHidden = h, goodGone = h)
@@ -86,8 +92,9 @@ class HomeViewModel(
         _state.value = _state.value.let { s -> s.copy(loading = true, data = s.data?.let { runCatching { repo.withLocalPositions(it) }.getOrDefault(it) }) }
         refreshGood()
         viewModelScope.launch {
+            launch { if (runCatching { repo.refreshArchive() }.getOrDefault(false)) refreshKeepingMessage() }
             _state.value = runCatching { repo.home() }.fold(
-                { s -> _state.value.let { HomeState(s, loading = false, goodBatch = it.goodBatch, goodHidden = it.goodHidden, goodGone = it.goodHidden) } },
+                { s -> _state.value.let { HomeState(s, loading = false, goodBatch = it.goodBatch, goodHidden = it.goodHidden, goodGone = it.goodHidden, gone = repo.gone.value) } },
                 { _state.value.copy(loading = false, error = it.message) },
             )
             classifyNewTitles()
@@ -129,13 +136,9 @@ class HomeViewModel(
     fun setEpisodeWatched(id: Long, season: Int?, episode: Int) =
         act("Отмечено просмотренным") { repo.setEpisodeWatched(id, season, episode, true) }
 
-    /** [onDone] gets the item after a successful write (Home then offers an IMDb rating). */
-    fun setItemWatched(id: Long, watched: Boolean, onDone: (dev.dt.kinopub.data.api.Item) -> Unit = {}) =
-        act(if (watched) "Отмечено просмотренным" else "Отметка снята") {
-            val item = repo.item(id)
-            repo.setItemWatched(item, watched)
-            onDone(item)
-        }
+    /** The card leaves on the press. [onDone] gets the item after a successful write (Home then offers an IMDb rating). */
+    fun markItemWatched(id: Long, onDone: (dev.dt.kinopub.data.api.Item) -> Unit = {}) =
+        act("Отмечено просмотренным") { onDone(repo.markItemWatched(id)) }
 
     fun removeFromContinue(id: Long) = act("Убрано из «Продолжить»") { repo.removeFromContinue(id) }
 

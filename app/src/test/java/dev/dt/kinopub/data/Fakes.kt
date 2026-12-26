@@ -80,7 +80,10 @@ class FakeKinopub : KinopubService {
         net(); if (markTimeFails) throw IOException("HTTP 502 on marktime")
         marks += "$id s${season ?: 0}e$video t=$timeSec"
     }
+    /** Runs while a watched toggle is on its way. */
+    var onSetWatched: () -> Unit = {}
     override suspend fun setWatched(id: Long, watched: Boolean, season: Int?, video: Int?) {
+        onSetWatched()
         net(); if (markTimeFails) throw IOException("HTTP 502 on toggle")
         marks += "$id s${season ?: 0}e$video ${if (watched) "watched" else "unwatched"}"
     }
@@ -122,6 +125,9 @@ class FakePrefs : RepoPrefs {
     override suspend fun playedAt(): Map<Long, Long> = HashMap(played)
     override suspend fun markStarted(id: Long, on: Boolean) { if (on) started[id] = NOW_MS else started.remove(id) }
     override suspend fun markPlayed(id: Long, on: Boolean) { if (on) played[id] = NOW_MS else played.remove(id) }
+    val removed = ConcurrentHashMap<Long, Long>()
+    override suspend fun removedAt(): Map<Long, Long> = HashMap(removed)
+    override suspend fun markRemoved(id: Long) { removed[id] = NOW_MS }
     override suspend fun kidsFlags(): Map<Long, Boolean> = HashMap(kids)
     override suspend fun saveKidsFlags(flags: Map<Long, Boolean>) { kids.putAll(flags) }
     override suspend fun seenWishlistIds(): Set<Long> = seen.toSet()

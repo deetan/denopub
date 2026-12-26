@@ -270,6 +270,41 @@ class PlayerController(
         return end < dur - 30_000
     }
 
+    /**
+     * Where the «Завершить и оценить» button of a film starts (owner, 2026-12-26): its known credits, or,
+     * when the databases don't know them (most Russian titles), the last [FILM_END_PART] of the file.
+     * Null for serials, a part with a next one, and credits with a scene after them («Пропустить титры»).
+     */
+    fun filmEndMs(segments: List<Segment>): Long? {
+        val it = item ?: return null
+        if (it.isSerial || c.repository.nextOf(it, current.season, current.episode) != null) return null
+        val dur = player.duration.takeIf { d -> d > 0 } ?: return null
+        val credits = segments.firstOrNull { s -> s.kind == SegmentKind.CREDITS } ?: return (dur * (1 - FILM_END_PART)).toLong()
+        return credits.startMs.takeIf { !hasSceneAfter(credits) }
+    }
+
+    /**
+     * OK on that button: the film is watched and off the lists, playback stops and the rating dialog
+     * opens (with the current rating, if any). False = no IMDb id, so the caller just closes the player.
+     */
+    fun finishFilm(): Boolean {
+        val it = item ?: return false
+        finished = true // before pause(): its progress write would undo the watched mark
+        mayAskRating = false
+        player.pause()
+        markDone(it.id, current)
+        c.appScope.launch { c.repository.filmFinished(it) }
+        android.util.Log.i("denopub", "finish: ${it.id} from the credits")
+        val imdbId = it.imdb ?: return false
+        viewModelScope.launch {
+            val mine = kotlinx.coroutines.withTimeoutOrNull(2_000) { c.rater.myRating(dev.dt.kinopub.data.api.ImdbRater.tconst(imdbId)) }
+            c.appScope.launch { c.prefs.markRateAsked(it.id) }
+            _rate.value = RatePrompt(imdbId, it.title, mine)
+        }
+        return true
+    }
+    private var finished = false
+
     /** OK on the skip button. */
     fun skip(s: Segment) {
         player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
@@ -350,7 +385,11 @@ class PlayerController(
         val it = item ?: return
         val done = current
         markDone(it.id, done)
-        val next = c.repository.nextOf(it, done.season, done.episode) ?: run { offerRating(); return }
+        val next = c.repository.nextOf(it, done.season, done.episode) ?: run {
+            if (!it.isSerial) c.appScope.launch { c.repository.filmFinished(it) }
+            offerRating()
+            return
+        }
         val v = c.repository.video(it, next.first, next.second) ?: return
         load(ResumeTarget(it.id, next.first, next.second, 0), resumeSec(next.first, v) * 1000L)
     }
@@ -378,6 +417,7 @@ class PlayerController(
      * episode are written (pausing right after the next episode started used to save nothing).
      */
     fun saveProgress(paused: Boolean = false) {
+        if (finished) return
         val it = item ?: return
         val sec = (player.currentPosition / 1000).toInt()
         // At the end onEnded marks it watched; a time write here would race it.
@@ -684,6 +724,8 @@ class PlayerController(
     companion object {
         const val MIN_OPENING_MS = 20_000L
         const val MIN_CREDITS_MS = 15_000L
+        /** Unknown credits: a film's last 3 % (3.6 min of 2 h) is all but surely credits. */
+        const val FILM_END_PART = 0.03
 
         fun subtitleMime(url: String): String = when {
             url.contains(".vtt", true) -> MimeTypes.TEXT_VTT

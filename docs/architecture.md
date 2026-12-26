@@ -40,8 +40,12 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
 - **Home Continue = three rows**: Сериалы / Фильмы / Детям (`HomeData.continueSerials/Movies/Kids`).
   `Repository.continueWatching` builds candidates from: local `playedAt`/`startedAt` titles, then
   `/v1/history` (2 pages), subscribed serials (`watching/serials?subscribed=1`), unfinished movies
-  (`watching/movies`), and **unsubscribed** serials (`subscribed=0`) — those only with a half-watched
-  episode touched in the last 120 days (Foundation, last seen 3 months back, had fallen off the row). **Every** candidate is checked with `/v1/watching?id=` (no caps — a cap once
+  (`watching/movies`), and **unsubscribed** serials (`subscribed=0`) with an
+  episode left: touched in the last 120 days, or 2 years when a whole season is watched and the next one is
+  unfinished (`newSeasonWaiting`: The Pitt, Foundation; not Wednesday 0/16, not Andor 25/25 — owner,
+  2026-12-26). kino.watch lists some of those nowhere (The Pitt), so they also come from the archive
+  below (`waitingSerials`). «Убрать из «Продолжить»» stamps `removedAt`: an unsubscribed serial stays off
+  until it is watched again. `continue: dropped` lines say why, with watched n/m and the last date. **Every** candidate is checked with `/v1/watching?id=` (no caps — a cap once
   dropped Peppa) and turned into a resume point by `resumeEntry`: first unfinished episode at/after
   the last touched one; for titles started explicitly here (`explicit=true`) a card appears even
   with zero progress — the `startedAt` stamp never expires (a 30-day cut-off once dropped a film started
@@ -50,6 +54,20 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   newest first. **kino.pub history is unreliable for recency** (it never listed Peppa), hence the
   local stamps; `playedAt` is refreshed on every progress save and cleared only by
   "Убрать из «Продолжить»".
+- **Marked watched → off the lists at once** (owner, 2026-12-26): `Repository.gone` hides the title from
+  Continue, «Лучшее за 2 года» and the recommendations on the press, before kino.watch answers; a failed
+  write brings it back. `setItemWatched` then patches what would resurrect it: `home.json` (R6), the
+  «Лучшее» pool (6 h), `good-watch.json` ("untouched" for 3 days), `recs.json` (`Recommender.watched`, not
+  `dismiss`, which tells the service «не моё»). Wishlist and folder rows keep it. Home moves focus to the
+  neighbour first (`cardAfterRemoval`). Tests: `WatchedLeavesListTest`. Natapub: `gone` / `withoutGone` /
+  `patchWatched` in `data/repo.ts`, plus `watched_here` in prefs.
+- **Own copy of the history** (`data/Archive.kt`, owner 2026-12-26: if kino.watch disappears "вся история
+  закончится"): whole `/v1/history`, per-episode `/watching`, folders, subscriptions, local positions and
+  stamps in `filesDir/archive.json`; refreshed at most every 12 h with Home, 20 s after it, 150 `/watching` a run 1.5 s apart (429s), nothing
+  dropped because kino.watch stopped returning it. Exported to the app's external folder;
+  `scripts/history-backup.sh` merges it into a **private** repo (never this public one) and writes a
+  readable `HISTORY.md`. Log: `archive: N titles, M views …`. Natapub has no export; it only scans the
+  history weekly for waiting seasons (`scanSerials`).
 - **Kids** = any genre starting with "мульт" or "детск" ("Семейный", "Аниме" deliberately excluded).
   Flags cached persistently; unknown titles classified in the background after Home renders.
 - **Wishlist** = bookmark folder `Wishlist` (also matches "Хочу посмотреть"), auto-created.
@@ -243,7 +261,11 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   openings ≥ 20 s / credits ≥ 15 s, visible 8 s (credits 10 s) with no overlay open; while visible
   OK = skip, otherwise OK pauses as always. Credits skip: post-credits scene (credits end > 30 s
   before the file end) → seek past the credits; next episode exists → `onEnded()` (watched + next);
-  else seek to the end (→ rating prompt). kino.pub voiceovers are audio tracks over the original
+  else seek to the end (→ rating prompt). **Films** get «Завершить и оценить» instead (owner,
+  2026-12-26; `filmEndMs` / `finishFilm`): up from the start of the known credits — or the last 3 % of the
+  file when unknown — to the end; OK marks the film watched, takes it off the lists and opens the rating
+  dialog (Back there closes the player). Not when a scene follows the credits. Natapub: "Finish watching",
+  no rating (it has none). kino.pub voiceovers are audio tracks over the original
   video, so the databases' timeline matches (Silo S1E3: IntroDB outro end = file end to 0.5 s).
   Log line `skip tt…/s/e tidb=… idb=… -> …` explains every decision.
 - **Home** is compact: 92 dp two-column header (title | episode · time left · progress), 160 dp

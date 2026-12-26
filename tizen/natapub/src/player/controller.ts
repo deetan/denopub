@@ -2,6 +2,7 @@
 // that may span several episodes; per-title TrackChoice; serialized progress writes.
 import type HlsType from 'hls.js';
 import type { Level, MediaPlaylist } from 'hls.js';
+import { isSerial } from '../api/models';
 import type { AudioTrack, Item, MediaFile, Video } from '../api/models';
 import { prefs } from '../data/prefs';
 import type { TrackChoice } from '../data/prefs';
@@ -262,6 +263,29 @@ export class PlayerController {
     return !!it && !this.hasSceneAfter(s) && !!repo.nextOf(it, this.current.season, this.current.episode);
   }
 
+  /**
+   * Where a film's "Finish watching" button starts (owner, 2026-12-26): its known credits, or the last
+   * 3 % when unknown. Null for serials, a part with a next one, and credits with a scene after them.
+   */
+  filmEndMs(): number | null {
+    const it = this.item;
+    const dur = this.durMs();
+    if (!it || isSerial(it) || !(dur > 0) || repo.nextOf(it, this.current.season, this.current.episode)) return null;
+    const credits = this.ui.segments.filter((s) => s.kind === 'credits')[0];
+    if (!credits) return dur * 0.97;
+    return this.hasSceneAfter(credits) ? null : credits.startMs;
+  }
+
+  /** OK on that button: watched, off the lists; the caller closes the player. (Natapub has no IMDb rating.) */
+  finishFilm(): void {
+    const it = this.item;
+    if (!it || this.ended) return;
+    this.ended = true; // no progress write may undo the watched mark
+    this.video.pause();
+    this.markDone(it.id, this.current, 'watched (finished from the credits)');
+    repo.filmFinished(it);
+  }
+
   /** OK on the skip button. */
   skip(s: Segment): void {
     const v = this.video;
@@ -382,7 +406,10 @@ export class PlayerController {
     this.savedSec[done.season + ':' + done.episode] = 0;
     this.markDone(it.id, done, 'watched (ended)');
     const n = repo.nextOf(it, done.season, done.episode);
-    if (!n) return;
+    if (!n) {
+      if (!isSerial(it)) repo.filmFinished(it);
+      return;
+    }
     const v = repo.video(it, n[0], n[1]);
     if (v) this.load({ itemId: it.id, season: n[0], episode: n[1], startSec: 0 }, this.resumeSec(n[0], v) * 1000);
   }

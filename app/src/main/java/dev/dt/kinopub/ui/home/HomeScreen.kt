@@ -94,7 +94,11 @@ fun HomeScreen(
     val state by vm.state.collectAsState()
     val sport by c.sport.state.collectAsState()
     val recs by c.recs.state.collectAsState()
-    val recRows = remember(recs.rows, recs.rowShuffle) { recs.shown() }
+    val recPicks = remember(recs.rows, recs.rowShuffle) { recs.shown() }
+    // Filtered after the shuffle, so a title just marked watched leaves without moving the others.
+    val recRows = remember(recPicks, state.gone) {
+        recPicks.map { (row, picks) -> row to picks.filter { it.item.id !in state.gone } }.filter { it.second.isNotEmpty() }
+    }
     // Channels, guide and still frames refresh only while Home is on screen (never during playback).
     // Only while the app is actually visible: Home stays composed when the app is in the
     // background (TV off), and the loop used to keep fetching frames there.
@@ -129,9 +133,16 @@ fun HomeScreen(
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); minute = System.currentTimeMillis() } }
 
     val firstFocus = remember { FocusRequester() }
+    val continueRow = rememberLazyListState()
+    val column = rememberLazyListState()
+    suspend fun focusTop() {
+        column.scrollToItem(0)
+        continueRow.scrollToItem(0)
+        repeat(20) { if (runCatching { firstFocus.requestFocus() }.isSuccess) return; kotlinx.coroutines.delay(50) }
+    }
     var focusedOnce by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Pair<String, List<MenuAction>>?>(null) }
-    val data = state.data
+    val data = state.shown
 
     menu?.let { (title, actions) -> ActionMenu(title, actions) { menu = null } }
     // Marking a whole title watched always offers an IMDb rating; if he rated it before, the dialog
@@ -139,10 +150,42 @@ fun HomeScreen(
     var ratePrompt by remember { mutableStateOf<dev.dt.kinopub.ui.player.RatePrompt?>(null) }
     val rateScope = rememberCoroutineScope()
     ratePrompt?.let { p -> dev.dt.kinopub.ui.common.RateDialog(c, p.imdbId, splitTitle(p.title).first, p.current) { ratePrompt = null } }
-    fun watchedThenRate(id: Long) = vm.setItemWatched(id, true) { item ->
-        val imdb = item.imdb ?: return@setItemWatched
+    // Coming back from a title card / search / player: return focus to the card you left from — or to
+    // its neighbour, if it was marked watched there. Rows keep their scroll position (saveable lazy
+    // states), so that card is on screen.
+    fun neighbour(gone: Set<Long>): String? {
+        val d = state.data ?: return vm.lastFocusKey
+        val rows = listOf(d.continueSerials, d.continueMovies, d.continueKids).map { r -> r.map { "c:${it.itemId}" to it.itemId } } +
+            listOf(d.wishlist.map { "w:${it.item.id}" to it.item.id }) +
+            d.lists.map { l -> l.items.map { "list:${l.id}:${it.id}" to it.id } } +
+            recPicks.map { (row, picks) -> picks.map { "r:${row.key}:${it.item.id}" to it.item.id } } +
+            listOf(state.copy(gone = emptySet()).goodShown.map { "Лучшее за 2 года:${it.id}" to it.id })
+        // Folder rows keep watched titles, so there the card itself is still a valid target.
+        val stays = vm.lastFocusKey?.let { it.startsWith("w:") || it.startsWith("list:") } == true
+        return if (stays) vm.lastFocusKey else dev.dt.kinopub.data.cardAfterRemoval(rows, vm.lastFocusKey, gone) ?: vm.lastFocusKey
+    }
+    val restoreFocus = remember { FocusRequester() }
+    var restoreKey by remember { mutableStateOf(neighbour(state.gone)) }
+
+    /** Focus moves to the neighbour first, then the card leaves: a vanishing focused card strands the remote. */
+    fun watchedThenRate(id: Long) {
+        val target = neighbour(state.gone + id)
         rateScope.launch {
-            ratePrompt = dev.dt.kinopub.ui.player.RatePrompt(imdb, item.title, c.rater.myRating(dev.dt.kinopub.data.api.ImdbRater.tconst(imdb)))
+            if (target != null && target != vm.lastFocusKey) {
+                restoreKey = target
+                for (i in 1..10) {
+                    kotlinx.coroutines.delay(20)
+                    if (runCatching { restoreFocus.requestFocus() }.isSuccess && vm.lastFocusKey == target) break
+                }
+                // The neighbour is in a row off screen: the top of Home is.
+                if (vm.lastFocusKey != target) focusTop()
+            }
+            vm.markItemWatched(id) { item ->
+                val imdb = item.imdb ?: return@markItemWatched
+                rateScope.launch {
+                    ratePrompt = dev.dt.kinopub.ui.player.RatePrompt(imdb, item.title, c.rater.myRating(dev.dt.kinopub.data.api.ImdbRater.tconst(imdb)))
+                }
+            }
         }
     }
 
@@ -244,15 +287,9 @@ fun HomeScreen(
         return
     }
 
-    val continueRow = rememberLazyListState()
-    val column = rememberLazyListState()
     // Focus the first card as soon as anything is on screen (cached data), and again when the
     // fresh load lands — unless the user has already started moving around.
     var userMoved by remember { mutableStateOf(false) }
-    // Coming back from a title card / search / player: return focus to the card you left from.
-    // Rows keep their scroll position (saveable lazy states), so that card is on screen.
-    val restoreFocus = remember { FocusRequester() }
-    val restoreKey = remember { vm.lastFocusKey }
     val track: Modifier.(String) -> Modifier = { key ->
         this.onFocusChanged { if (it.isFocused) vm.lastFocusKey = key }
             .then(if (key == restoreKey) Modifier.focusRequester(restoreFocus) else Modifier)
@@ -331,7 +368,8 @@ fun HomeScreen(
             var focused by remember { mutableStateOf(data.continueWatching.first()) }
             LaunchedEffect(focused.poster) { backdropWanted = focused.poster }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ContinueHero(focused, topBarLeft)
+                // The focused title may have just left the row (marked watched).
+                ContinueHero(if (data.continueWatching.any { it.itemId == focused.itemId }) focused else data.continueWatching.first(), topBarLeft)
                 @Composable
                 fun card(e: ContinueEntry, first: Boolean) = ContinueCard(
                     title = splitTitle(e.title).first,

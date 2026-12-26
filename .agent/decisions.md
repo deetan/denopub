@@ -316,3 +316,43 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: YouTube on the Chromecast stopped after a video ended under the paintings; asked for "какой-нибудь
   autoplay". After turning on YouTube's own Autoplay setting: "О, заработало, спасибо! Поставил автоплей".
 - Why: the built-in setting solves it, so denopub does not send "next" to YouTube's media session.
+
+## 2026-12-26 — A title marked watched leaves its list at once
+- Owner: "Сделай так, чтобы при отметить просмотренном фильме он сразу же уходил из списка."
+- So: Continue, «Лучшее за 2 года» and the recommendation rows drop it on the press, before kino.watch
+  answers; a failed write brings it back. Both apps, from Home and the title card.
+- Implementer's choice (owner may overrule): the wishlist and other bookmark rows are left alone, since
+  leaving them means deleting a kino.watch bookmark, which was not asked.
+
+## 2026-12-26 — «Я смотрю» in order; an own copy of the history
+- Owner: "мне не нравится то, что информация у нас релайтся полностью на папки на Watch, потому что если он
+  пропадёт, у нас вся история, всё закончится. Давай мы где-нибудь хранить отдельно информацию, в
+  каком-нибудь, по-моему, приватном репозитории на Git либо ещё чём-то в этом роде."
+- Owner: "я смотрю сериал The Pit, и я его точно смотрел, он точно идёт, и я не знаю, где он … скорее всего,
+  он должен быть где-то в «Я Смотрю», но в «Я Смотрю» слишком мало … там точно не все."
+- So: serials he follows must be on Continue without a search; history, lists and progress get a copy that
+  does not depend on kino.watch, in a private repo (never denopub's own, it is public).
+
+## 2026-12-26 — Film credits: a button that finishes the film and offers the rating
+- Owner: "когда закончили фильмы, начинаются титры … пускай появляется кнопочка наподобие «пропустить», но
+  только типа «поставить оценку», либо «закончить смотреть», либо «завершить просмотр» … которая помечает
+  фильм просмотренным, предлагает поставить оценку на IMDb."
+- Found: The Pitt has season 1 watched and season 2 waiting, and kino.watch lists it in neither
+  /watching/serials list; the app read two history pages only. «Смотрю» on Home is a hand-filled folder.
+- So (implementer's thresholds, owner may overrule): unsubscribed serials with an episode left stay 120 days,
+  a finished season with the next one out stays 2 years, «Убрать из «Продолжить»» keeps a title off.
+
+## 2026-12-26 — Voice assistant in both apps
+- Owner: "чтобы я мог голосом задавать вопрос, запрос, и она мне показывала что-нибудь … «Чё мне посмотреть с
+  ребёнком про Новый год?» … «Открой сериал The Pitt» … нормальная лампа, типа Claude, перевязанная с IMDb,
+  перевязанная с «Кинопоиском», чтобы получались хорошие, правильные rich-ответы … самое главное, чтобы я мог
+  продолжать диалог, уточняя запросы"; "чтобы она была везде".
+- Next step: a plan first (voice input on both TVs, where the Claude key lives; never in the public repo or the APK).
+
+## 2026-12-26 — Which left serials come back to Continue
+- Owner: "«Фандэйшн» я когда-то смотрел, но там вышел новый сезон, и, в принципе, хотелось бы досмотреть. «Уэнсдей» …
+  там новый сезон тоже вышел, но нет. «Андор» … этот сериал уже закончился … надо тоже с этим чё-то поделать …
+  Не знаю чё, правда."
+- So (implementer's rule, owner may overrule): the season before is watched in full and a later one has episodes
+  left (also when it was started and left: Foundation S3) → on the row for 2 years after the last view.
+  Not a season finished (Wednesday, 0 of 16 watched) → 120 days; everything watched (Andor) → off.

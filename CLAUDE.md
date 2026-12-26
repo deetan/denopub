@@ -39,6 +39,7 @@ wishlist stay on kino.watch (the source of truth for them).
   (fake kino.pub behind `KinopubService`, fake `RepoPrefs`, fixed clock); one test per regression guard,
   named after its id (`R2_…`). Run before every commit that touches Continue, Home or the wishlist.
 
+- History backup: `scripts/history-backup.sh` (TV → private repo; that data never goes into this one).
 - Check: `bin/probe` (release, tests, TV; read-only); what to run when: `.claude/skills/verify/SKILL.md`.
 
 ## Hard rules
@@ -72,7 +73,8 @@ the Natapub home bar.
   `get-item-folders` confirms — check: `bookmarks/remove-item … ->` lines, no `wishlist: … still in
   folder`, the title stays gone after a Home reload; removing the last item leaves the row empty.
   Test: `R4_*`.
-- R5 Half-watched unsubscribed serials touched within 120 days stay on Continue (Foundation) —
+- R5 Unsubscribed serials with an episode left stay on Continue for 120 days, or 2 years when a season is
+  done and the next is not (Foundation, The Pitt) —
   check: `continue: candidates` includes them. Test: `R5_*`.
 - R6 Home keeps the previous rows when a part **fails** (sleeping Chromecast; Continue throws when all
   its checks failed); when some /watching checks fail, those titles keep their cached Continue entry

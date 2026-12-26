@@ -312,7 +312,11 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
         skipVisible = false
         skipShown = active
     }
-    val canSkip = skipVisible && active != null && overlay == Overlay.NONE && ui.error == null
+    // A film's credits: «Завершить и оценить» stays up until the end (nothing left to pause for).
+    val filmEnd = remember(segments, dur) { vm.filmEndMs(segments) }
+    val finishing by vm.rate.collectAsState()
+    val canFinish = filmEnd != null && dur > 0 && pos >= filmEnd && finishing == null && overlay == Overlay.NONE && ui.error == null
+    val canSkip = !canFinish && skipVisible && active != null && overlay == Overlay.NONE && ui.error == null
 
     BackHandler {
         when {
@@ -390,7 +394,8 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
                             Key.DirectionRight -> { quickSeek(true, repeat); true }
                             Key.DirectionCenter, Key.Enter -> {
                                 if (canSkip) android.util.Log.i("denopub", "skip: OK on $active")
-                                if (canSkip) { skipVisible = false; vm.skip(active!!) }
+                                if (canFinish) { if (!vm.finishFilm()) onExit() }
+                                else if (canSkip) { skipVisible = false; vm.skip(active!!) }
                                 // Just pause/resume: the pause sign is enough, no seek bar.
                                 else togglePause()
                                 true
@@ -460,12 +465,13 @@ fun PlayerScreen(c: AppContainer, start: ResumeTarget, onExit: () -> Unit) {
 
         // Soft skip button, bottom right (Netflix-style): fades in, OK presses it.
         AnimatedVisibility(
-            visible = canSkip,
+            visible = canSkip || canFinish,
             enter = fadeIn(tween(400)), exit = fadeOut(tween(600)),
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = K.screenPadH, bottom = 64.dp),
         ) {
             val s = active
             val label = when {
+                canFinish -> "Завершить и оценить"
                 s == null -> ""
                 s.kind == SegmentKind.RECAP -> "Пропустить пересказ"
                 s.kind == SegmentKind.INTRO -> "Пропустить заставку"
