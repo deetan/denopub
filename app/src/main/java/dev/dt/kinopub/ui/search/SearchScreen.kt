@@ -54,6 +54,21 @@ import kotlinx.coroutines.delay
 
 private val TYPES = listOf(null to "Всё", "movie" to "Фильмы", "serial" to "Сериалы")
 
+/** One search. A key press cancels the running one, and that is not an error: show nothing for it. */
+internal suspend fun runSearch(load: suspend () -> List<Item>, onResults: (List<Item>) -> Unit, onStatus: (String?) -> Unit) {
+    onStatus("Ищу…")
+    try {
+        val items = load()
+        onResults(items)
+        onStatus(if (items.isEmpty()) "Ничего не нашлось" else null)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("denopub", "search: failed: ${e.message?.take(200)}")
+        onStatus("Ошибка: ${e.message}")
+    }
+}
+
 /** Search kino.pub: type with the TV keyboard, filter by kind, OK on a poster opens its card. */
 @Composable
 fun SearchScreen(c: AppContainer, onOpen: (Long) -> Unit) {
@@ -69,10 +84,7 @@ fun SearchScreen(c: AppContainer, onOpen: (Long) -> Unit) {
     LaunchedEffect(query, type) {
         if (query.trim().length < 2) { results = emptyList(); status = null; return@LaunchedEffect }
         delay(400) // debounce typing
-        status = "Ищу…"
-        runCatching { c.repository.search(query.trim(), type) }
-            .onSuccess { results = it; status = if (it.isEmpty()) "Ничего не нашлось" else null }
-            .onFailure { status = "Ошибка: ${it.message}" }
+        runSearch({ c.repository.search(query.trim(), type) }, { results = it }, { status = it })
     }
 
     Column(

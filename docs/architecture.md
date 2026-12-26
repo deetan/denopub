@@ -259,6 +259,10 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   one image (two only mid-fade), decoded at 960×540 under the scrim, no blur. It stays on the last
   Continue title while focus is in lower rows; no Continue rows → no backdrop. Natapub: `Backdrop`
   in `ui/Home.tsx` + `.home-bg` CSS gradients.
+- **kino.pub rate limit** (`data/api/RateGate.kt`, in `KinopubApi.throttled`): ≤ 4 calls at once,
+  background ones share 2; a 429 pauses everything and is retried up to 3 times. The owner's calls
+  wait 3/6/12 s on their own 429s, 3 s at most for a background one; background calls wait 1 s longer
+  and double while 429s go on. Log `kino.pub 429 on …`. Natapub: `send` in `src/api/http.ts`.
 - **kino.pub outage breaker** (`data/api/DownBreaker.kt`, in `KinopubApi.throttled`; owner
   2026-12-12): after 3 "down" answers in a row (HTTP 5xx, an HTML page instead of JSON, a timeout) no
   request is sent for 60 s, doubling per failed probe up to 5 min; calls in the pause fail at once

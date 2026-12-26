@@ -4,9 +4,18 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
 
 - **kino.pub 429 "Rate limit exceeded" after the TV wakes** (2026-11-14): the foreground reload fired
   ~60 `/watching` checks + kids `items/{id}` + a stale recommendations rebuild at once, and the owner's
-  next OK failed. Every call now goes through `KinopubApi.throttled`: ≤ 4 at once, calls inside
+  next OK failed. Every call now goes through `KinopubApi.throttled` (now `RateGate`): ≤ 4 at once, calls inside
   `KinopubApi.Background` (Continue checks, `classifyKids`, `Recommender.build`) share only 2 of them,
   and a 429 sets a shared cooldown (3/6/12 s) and is retried. Log: `kino.pub 429 on …`.
+
+- **Search showed «Ошибка: StandaloneCoroutine was cancelled» on every key** (2026-12-26), two causes:
+  (1) `runCatching` around a suspend call also catches the `CancellationException` of the search that
+  the next key replaced; use try/catch that rethrows it (`runSearch`). (2) Every search was slow enough
+  to be cancelled: the 429 cooldown was read only *before* queueing for a permit, so ~50 queued
+  `/watching` checks ran straight through it (15 × 429 a second), used up their retries and kept
+  extending the pause for the owner's calls. `RateGate` (Natapub `http.ts send`) checks again once a
+  call holds its permit, and background calls wait 4/7/13/25 s against 3 s for the owner's after a
+  background 429. Tests: `RateGateTest`, `SearchCancelTest`.
 
 - **kino.pub 502 storm** (2026-12-12): kino.pub answered 502 to 37 of 38 `/watching` checks; the one
   title that loaded replaced the whole Continue row (R6 only covered "all failed"). Now failed titles

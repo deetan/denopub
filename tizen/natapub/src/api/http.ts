@@ -47,17 +47,34 @@ export function shortPath(url: string): string {
 }
 
 // ---------- throttle: ≤ 4 calls at once, background ones share 2 of them ----------
-// Port of KinopubApi.throttled: waking the TV fired ~60 /watching checks at once and kino.pub
-// answered 429 "Rate limit exceeded" to the owner's next click.
+// Port of Android's RateGate: waking the TV fired ~60 /watching checks at once and kino.pub
+// answered 429 "Rate limit exceeded" to the owner's next click. The cooldown is checked again once a
+// call holds its slot (queued checks used to run straight through it), and background calls wait
+// longer (4, 7, 13, 25 s) than the owner's (3 s after a background 429), so the owner's go first.
 
 const MAX_CALLS = 4;
 const MAX_BACKGROUND = 2;
 const RETRIES_429 = 3;
+const PAUSE_429_MS = 3000;
+const BG_EXTRA_MS = 1000;
 
 let active = 0;
 let activeBg = 0;
 const queue: { bg: boolean; go: () => void }[] = [];
-let coolUntil = 0;
+let userUntil = 0;
+let bgUntil = 0;
+let streak429 = 0; // 429 rounds in a row, no accepted call in between
+let limitedAt = -1;
+
+const coolLeft = (bg: boolean) => (bg ? Math.max(bgUntil, userUntil) : userUntil) - Date.now();
+
+/** Starts the cooldowns after a 429; calls refused together are one round. */
+function onLimited(bg: boolean, attempt: number, startedAt: number): void {
+  const t = Date.now();
+  if (startedAt > limitedAt) { streak429++; limitedAt = t; }
+  userUntil = Math.max(userUntil, t + (bg ? PAUSE_429_MS : PAUSE_429_MS << Math.min(attempt, 2)));
+  bgUntil = Math.max(bgUntil, t + (PAUSE_429_MS << Math.min(streak429 - 1, 3)) + BG_EXTRA_MS);
+}
 
 function pump(): void {
   for (let i = 0; i < queue.length; ) {
@@ -140,6 +157,29 @@ function onUp(): void {
 
 const RETRY_WAITS_MS = [1000, 3000]; // 3 attempts in all
 
+/** One answer from kino.pub: waits for a slot and out of 429 cooldowns, resends after a 429. */
+async function send(r: Req, bg: boolean): Promise<Resp> {
+  for (let attempt = 0; ; ) {
+    const wait = coolLeft(bg);
+    if (wait > 0) { await sleep(wait); continue; }
+    await acquire(bg);
+    let res: Resp;
+    let startedAt = 0;
+    try {
+      if (coolLeft(bg) > 0) continue; // began while this call queued: wait it out, not an attempt
+      checkDown(); // the pause may have started while this call queued
+      startedAt = Date.now();
+      res = await transport(r);
+    } finally {
+      release(bg);
+    }
+    if (res.status !== 429) { streak429 = 0; return res; }
+    onLimited(bg, attempt, startedAt);
+    if (attempt++ === RETRIES_429) return res;
+    log('kino.pub 429 on', shortPath(r.url), '(bg=' + bg + '), retry in', Math.floor(coolLeft(bg) / 1000), 's');
+  }
+}
+
 /** One call with retries on "down" answers; only the final outcome reaches onDown/onUp. */
 async function retrying(r: Req, bg: boolean): Promise<Resp> {
   const waits = r.method === 'GET' ? RETRY_WAITS_MS : [];
@@ -147,17 +187,13 @@ async function retrying(r: Req, bg: boolean): Promise<Resp> {
   for (let i = 0; ; i++) {
     const last = i >= waits.length;
     checkDown();
-    await acquire(bg);
     let res: Resp | null = null;
     let timedOut: unknown = null;
     try {
-      checkDown(); // the pause may have started while this call queued
-      res = await transport(r);
+      res = await send(r, bg);
     } catch (e) {
       if (!(e instanceof ApiError && e.message === S.notRespondingTimeout)) throw e;
       timedOut = e;
-    } finally {
-      release(bg);
     }
     const down = res === null || res.status >= 500 || res.text.replace(/^\s+/, '').charAt(0) === '<';
     const what = res === null ? 'timeout' : 'HTTP ' + res.status;
@@ -175,15 +211,6 @@ async function retrying(r: Req, bg: boolean): Promise<Resp> {
 }
 
 /** Every kino.pub call goes through here. A 429 was not applied, so even toggles are safe to resend. */
-export async function throttled(r: Req): Promise<Resp> {
-  const bg = !!r.bg;
-  for (let attempt = 0; ; attempt++) {
-    const wait = coolUntil - Date.now();
-    if (wait > 0) await sleep(wait);
-    const res = await retrying(r, bg);
-    if (res.status !== 429 || attempt === RETRIES_429) return res;
-    const pause = 3000 << attempt; // 3, 6, 12 s
-    coolUntil = Math.max(coolUntil, Date.now() + pause);
-    log('kino.pub 429 on', shortPath(r.url), '(bg=' + bg + '), retry in', pause / 1000, 's');
-  }
+export function throttled(r: Req): Promise<Resp> {
+  return retrying(r, !!r.bg);
 }
