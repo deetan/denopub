@@ -348,6 +348,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   перевязанная с «Кинопоиском», чтобы получались хорошие, правильные rich-ответы … самое главное, чтобы я мог
   продолжать диалог, уточняя запросы"; "чтобы она была везде".
 - Next step: a plan first (voice input on both TVs, where the Claude key lives; never in the public repo or the APK).
+- Plan drafted, awaiting the owner: `.agent/plans/2026-12-26-voice-assistant.md` (key on the movies server, Кинопоиск ratings
+  from kino.watch data, the phone as the Samsung's microphone if the TV has no dictation).
 
 ## 2026-12-26 — Which left serials come back to Continue
 - Owner: "«Фандэйшн» я когда-то смотрел, но там вышел новый сезон, и, в принципе, хотелось бы досмотреть. «Уэнсдей» …
