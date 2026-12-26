@@ -17,3 +17,6 @@
   be an empty string while the last partial holds the full text; the other 2 recordings lost the sound over Bluetooth
   (`AtvRemote.VoiceOverBle: 68160 dropped audio samples`, input falls back to the silent built-in mic). The remote has to be awake.
   Test v4 keeps the partial, detects the dropout and reopens by itself. Next: owner tries several phrases, fresh batteries / closer.
+- 2026-12-26 T1: «Что посмотреть … и открой сериал Пит» came back twice as only «и открой сериал Пит»: the first half was lost over Bluetooth,
+  what arrived was understood. Not Wi-Fi interference (5 GHz, -45 dBm). Open: batteries, signal behind the TV, or opening the microphone from an
+  app; compare with Google's own voice button (loss lines `AtvRemote.VoiceOverBle` in logcat).
