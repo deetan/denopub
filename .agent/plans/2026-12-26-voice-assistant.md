@@ -1,5 +1,5 @@
 # Plan: Voice assistant in denopub (Android TV only)
-plan-status: draft
+plan-status: active
 
 **Goal:** the owner asks for something to watch by voice, in Russian, on the Chromecast, and refines the answer in a dialogue.
 **Done when:** on the Chromecast, "Что посмотреть с ребёнком про Новый год?", then "а поновее?", then

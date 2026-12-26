@@ -195,4 +195,16 @@ class PositionsTest {
         val e = repo.continueWatching().single()
         assertEquals(3, e.target.episode)
     }
+
+    /** The Pitt, 2026-12-26: season 1 watched long ago (not in local positions) was counted as ahead: 30, not 15. */
+    @Test
+    fun overlayEntry_countsEpisodesAheadFromKinoWatch_notFromLocalPositionsAlone() {
+        val title = LocalTitle(7, "The Pitt", null, true, (1..2).flatMap { s -> (1..15).map { LocalVideo(s, it, 3000) } })
+        val card = ContinueEntry(7, "The Pitt", null, true, ResumeTarget(7, 2, 1, 0), 3000, 0, remainingEpisodes = 15, lastActivityMs = 1_000)
+        val playing = LocalPosition(7, 2, 1, sec = 450, durationSec = 3000, atMs = 1_500)
+        assertEquals(15, overlayEntry(card, listOf(playing), title)!!.remainingEpisodes)
+        val next = overlayEntry(card, listOf(playing.copy(sec = 3000, watched = true)), title)!!
+        assertEquals(14, next.remainingEpisodes)
+        assertEquals(2, next.target.episode)
+    }
 }

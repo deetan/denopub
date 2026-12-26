@@ -363,3 +363,9 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: "Давай не будем ничего для Tizen делать, потому что он точно не позволяет voice input вообще, в принципе."
 - So: the assistant is not built in Natapub, in any form (no phone-as-microphone either). An exception to "every
   feature goes into both apps", for the assistant only; other features still go into both.
+
+## 2026-12-26 — Restarting denopub on the Chromecast for the voice test is fine while he watches
+- Owner: "И если надо будет перезапустить приложение на Chromecast — да, перезапускаю, всё нормально. Я смотрю
+  телевизор, но ради перезапуска теста я готов"; "это только в этом агенте". So: this session only. Every other session
+  still waits until nothing is playing.
+- Voice assistant plan started ("Start the test"): a throwaway test app first, no Claude part yet.

@@ -307,6 +307,9 @@ function overlayEntry(e: ContinueEntry): ContinueEntry | null {
   const t = positions.title(e.itemId);
   if (t) {
     const l = localEntry(t, local, e.isKids);
+    // Local positions do not know what was watched elsewhere or long ago: count from the card, not from them.
+    const doneSince = local.filter((p) => p.watched && p.atMs > (e.lastActivityMs || 0)).length;
+    if (l) l.remainingEpisodes = e.isSerial ? Math.max(1, e.remainingEpisodes - doneSince) : 0;
     return l ? Object.assign(l, { newEpisodes: e.newEpisodes, title: e.title, poster: e.poster || l.poster, posterWide: e.poster ? e.posterWide : l.posterWide }) : null;
   }
   if (newest.watched) return e;

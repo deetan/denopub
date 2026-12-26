@@ -232,7 +232,10 @@ internal fun overlayEntry(e: ContinueEntry, local: List<LocalPosition>, title: L
     val newest = local.maxByOrNull { it.atMs } ?: return e
     if (newest.atMs <= e.lastActivityMs) return e
     if (title != null) {
-        return localEntry(title, local, e.isKids)?.copy(newEpisodes = e.newEpisodes, title = e.title, poster = e.poster ?: title.poster)
+        // Local positions do not know what was watched elsewhere or long ago: count from the card, not from them.
+        val doneSince = local.count { it.watched && it.atMs > e.lastActivityMs }
+        return localEntry(title, local, e.isKids)?.copy(newEpisodes = e.newEpisodes,
+            remainingEpisodes = if (e.isSerial) (e.remainingEpisodes - doneSince).coerceAtLeast(1) else 0, title = e.title, poster = e.poster ?: title.poster)
     }
     if (newest.watched) return e
     val sameVideo = newest.season == e.target.season && newest.episode == e.target.episode
