@@ -201,3 +201,7 @@ logcat `marktime: queued` then `marktime: flushed`. Also: `items/<id>` carries n
 `/watching` can tell that another device moved on — the title card trusts the local record until a
 Continue load (or flush) sees kino.watch is newer and drops it.
 
+## The TV keyboard is English only unless the field asks for more (2026-12-26)
+
+The Chromecast's locale is en-US, so Gboard offered no Russian. `KeyboardOptions(hintLocales = LocaleList("ru-RU,en-US"))` makes it
+open in Russian with 🌐 for English, without touching the TV's settings (Android 14, checked on the TV). The first locale opens first.

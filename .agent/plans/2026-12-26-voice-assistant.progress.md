@@ -20,3 +20,5 @@
 - 2026-12-26 T1: «Что посмотреть … и открой сериал Пит» came back twice as only «и открой сериал Пит»: the first half was lost over Bluetooth,
   what arrived was understood. Not Wi-Fi interference (5 GHz, -45 dBm). Open: batteries, signal behind the TV, or opening the microphone from an
   app; compare with Google's own voice button (loss lines `AtvRemote.VoiceOverBle` in logcat).
+- 2026-12-26 T1: loss per try 34 %, 17 %, 8 %, 34 %; at 8 % the sentence was exact. The recogniser is fine, the remote's link is not.
+  Found on the way: Gboard's own «hold 🎤 for voice input» exists in any text field; compare the loss there before buying anything.

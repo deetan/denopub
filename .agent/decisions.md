@@ -375,3 +375,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   хромкастовский пульт, давай на него будем проверять."
 - So: no phone dictation. Picking up a phone defeats the point: he could ask Claude there directly. The Hisense remote's
   microphone never reaches the Chromecast (measured: digital silence).
+
+## 2026-12-26 — Russian keyboard in Search
+- Owner: "у тебя при поиске есть клавиатура. И клавиатура там только английская. А сделай еще, чтобы можно было русскую."
+- So: the search field hints `ru-RU,en-US`; the Chromecast's Gboard opens in Russian and 🌐 switches to English (no TV setting
+  changed). Natapub: the Samsung keyboard's languages are the TV's own setting; nothing done there.

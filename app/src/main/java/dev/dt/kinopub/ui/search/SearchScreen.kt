@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.FilterChip
@@ -98,7 +99,8 @@ fun SearchScreen(c: AppContainer, onOpen: (Long) -> Unit) {
                 singleLine = true,
                 textStyle = TextStyle(color = K.text, fontSize = 22.sp),
                 cursorBrush = SolidColor(K.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                // The TV has only English enabled; the hint makes Gboard open in Russian, with 🌐 for English.
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, hintLocales = LocaleList("ru-RU,en-US")),
                 keyboardActions = KeyboardActions(onSearch = { /* debounce already fired */ }),
                 modifier = Modifier
                     .width(520.dp)
