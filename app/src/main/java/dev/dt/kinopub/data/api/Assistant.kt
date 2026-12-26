@@ -54,13 +54,13 @@ class AssistantException(message: String) : IOException(message)
 
 /**
  * Claude behind the search box, through the owner's movies service (tanaev.dev/movies, repo
- * deetan/movies, src/assistant.js). The Claude key lives only there; the TV shows its rating
- * device key ([ImdbRater]). Cancelling the coroutine drops the request, and the server stops paying.
+ * deetan/movies, src/assistant.js). Claude runs there on the owner's subscription; the TV shows its rating
+ * device key ([ImdbRater]). Cancelling the coroutine drops the request, and the server stops Claude.
  */
 class Assistant(http: OkHttpClient, private val prefs: LocalPrefs) {
     // An answer with a few IMDb searches takes longer than the API client's 30 s; the server gives up at 75 s.
     private val http = http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
+    
 
     suspend fun ask(q: AssistantQuestion): AssistantAnswer {
         val key = prefs.rateKey() ?: throw AssistantException(NOT_PAIRED)
@@ -72,7 +72,7 @@ class Assistant(http: OkHttpClient, private val prefs: LocalPrefs) {
                 .build(),
         )
         val (code, body) = call.await()
-        if (code == 200) return json.decodeFromString(AssistantAnswer.serializer(), body)
+        if (code == 200) return parse(body)
         val err = runCatching { json.parseToJsonElement(body).jsonObject["code"]?.jsonPrimitive?.content }.getOrNull()
         throw AssistantException(message(err, code))
     }
@@ -80,9 +80,14 @@ class Assistant(http: OkHttpClient, private val prefs: LocalPrefs) {
     companion object {
         private const val NOT_PAIRED = "этот телевизор ещё не привязан: оцените любой фильм на IMDb и введите код"
 
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
+
+        internal fun parse(body: String): AssistantAnswer = json.decodeFromString(AssistantAnswer.serializer(), body)
+
         internal fun message(code: String?, http: Int): String = when (code) {
             "DEVICE" -> NOT_PAIRED
-            "NO_KEY" -> "на сервере нет ключа Claude"
+            "NO_LOGIN" -> "на сервере нет входа в Claude"
+            "ACCOUNT" -> "лимит аккаунта Claude исчерпан, пробую другой, повторите через минуту"
             "LIMIT" -> "на сегодня вопросы закончились"
             "TIMEOUT" -> "Claude думал слишком долго"
             else -> "сервер ответил ошибкой ($http)"

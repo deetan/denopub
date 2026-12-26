@@ -394,3 +394,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   a title shows catalogue matches, a wish gets Claude's answer with posters, and the next phrase continues the dialogue.
   Only IMDb ratings are shown and given to Claude; no Кинопоиск ratings anywhere in it.
 - He is watching The Pitt from about 23:15: no installs or restarts on the TV until nothing plays.
+
+## 2026-12-26 — Claude on the subscription, never an API key
+- Owner: "нам нужно subscription использовать. Мы везде используем subscription. И там есть переключение между моим корпоративным
+  личным аккаунтом ... у нас есть стандартный механизм использования Клода."
+- So: the movies service runs `claude -p` with the login the `claude-accounts` repo keeps active; no API key is made or asked for.

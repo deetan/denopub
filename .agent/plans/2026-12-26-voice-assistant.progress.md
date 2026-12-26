@@ -34,3 +34,6 @@
 - 2026-12-26 T3: BLOCKED — the same key (`node src/cli.js ask-check ur0218725 low` on the server is ready to run).
 - 2026-12-26 T4: BLOCKED — the same key, and the TV must be free for the install.
 - 2026-12-26 T5: BLOCKED — release after T4.
+- 2026-12-27 T2: complete — runs on the subscription (`claude -p`, `/opt/claude-accounts/active.env`), deployed, real answers work (movies d213981).
+- 2026-12-27 T3: complete — 11 questions, low vs medium: same quality and time, low kept (table in the movies README).
+- 2026-12-27 T4: BLOCKED — needs the TV on: dictation, a refinement and «открой первый» by the owner. T5: BLOCKED — release after that.
