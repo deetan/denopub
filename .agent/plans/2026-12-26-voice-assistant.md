@@ -13,8 +13,9 @@ plan-status: active
 - **Claude Messages API through the official Node SDK**, model `claude-opus-5-6` (needs Anthropic's 30-day data
   retention). Hosted on our own server, not as a Managed Agent: the tools have to run on the TV and in the movies
   service, and the TV should wait as little as possible.
-- **What Claude can call:** `imdb_search` and `my_ratings_and_recommendations` (server); `kinopub_search` and
-  `continue_and_history` (run by the TV, which is the only side logged in to kino.pub).
+- **What Claude can call** (changed 2026-12-26): only server tools, `discover` (IMDb advanced search) and `my_recommendations`. The TV
+  runs nothing for Claude: it sends what is on screen and what is being watched, gets up to 15 checked titles and shows those kino.pub
+  has (`Recommender.kinopubFor`). Why: no extra round trips while the owner waits, and it can be tested without a TV.
 - **Ratings:** IMDb only (owner, 2026-12-26: he does not trust Кинопоиск ratings).
 - **One search box** (owner, 2026-12-26): Search is the assistant. A title shows catalogue matches, a wish goes to Claude, the next
   phrase continues the dialogue. Voice = holding 🎤 in the field (TV keyboard), no microphone code of ours.
@@ -37,10 +38,10 @@ plan-status: active
 - Verify: `adb -s <tv> logcat -d -s denopub | grep "voice: final"`
 
 ### Task 2: Assistant endpoint in the movies service
-- Do: `src/assistant.js` + `POST /api/assistant` in `~/Projects/movies`: streaming, the four tools above, device key
+- Do: `src/assistant.js` + `POST /api/assistant` in `~/Projects/movies`: the two tools above, device key
   required (`x-imdb-user` + `x-rate-key`), a daily request limit, token use logged per question.
 - Done when: a text question returns titles with IMDb ids and reasons, a second question refines the first, and a
-  request without a device key gets 401.
+  request without a device key gets 403 `DEVICE`.
 - Verify: `cd ~/Projects/movies && npm test && bin/probe`
 
 ### Task 3: Quality and cost check before any TV screen
@@ -51,9 +52,10 @@ plan-status: active
 
 ### Task 4: Search with Claude in denopub
 - Do: a bigger «Поиск» on Home; `ui/search/` with one field for typing and voice, catalogue matches for a title, Claude's short
-  answer with a poster row for a wish, and the dialogue going on in the same field. Runs `kinopub_search` and
-  `continue_and_history` for the server.
+  answer with a poster row for a wish, and the dialogue going on in the same field.
 - Done when: the three-step dialogue from "Done when" works on the Chromecast.
+- Open: how Gboard delivers dictated text (log `onValueChange` once); 🎤 needs the field focused, so the answer must fit above the
+  keyboard; Claude is called on 🔍 and after dictation, never on a typing pause; read timeout 90 s for this call.
 - Verify: `adb -s <tv> logcat -d -s denopub | grep "assistant:"` and a screenshot per step
 
 ### Task 5: Docs, release

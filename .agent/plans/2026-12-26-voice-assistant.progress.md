@@ -26,3 +26,5 @@
   logcat: 0 `dropped audio samples`). Holding the button uses the remote's push-to-talk session (`HTT session initiated`, sound through a pipe,
   `PfdAudioWrapper`); an app opening the microphone gets another path (`AudioBridgeX`, remote-submix) that lost 8–34 %. One phrase so far.
   T4 therefore: a focused text field on the assistant screen and the TV keyboard's voice input; no SpeechRecognizer, no own recording.
+- 2026-12-26 T2: code live on the server (`POST /api/assistant`, movies repo; 10/10 tests, probe OK, 403 without a device key, 503 NO_KEY). Open: a real
+  Claude answer needs the owner's ANTHROPIC_API_KEY in /opt/movies/.env. T4 screen is being written meanwhile; no installs while he watches.
