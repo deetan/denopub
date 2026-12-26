@@ -369,3 +369,9 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   телевизор, но ради перезапуска теста я готов"; "это только в этом агенте". So: this session only. Every other session
   still waits until nothing is playing.
 - Voice assistant plan started ("Start the test"): a throwaway test app first, no Claude part yet.
+
+## 2026-12-26 — Voice assistant: the microphone is the Chromecast's own remote, not the phone
+- Owner: "Да блин, я не могу это делать, то есть мне проще тогда просто в [Claude] запрос делать … У меня теперь есть
+  хромкастовский пульт, давай на него будем проверять."
+- So: no phone dictation. Picking up a phone defeats the point: he could ask Claude there directly. The Hisense remote's
+  microphone never reaches the Chromecast (measured: digital silence).
