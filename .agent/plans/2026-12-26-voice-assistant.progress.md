@@ -6,3 +6,6 @@
 - 2026-12-26 T1: raw microphone measured on the Chromecast: the "Built-In Mic" input gives an identical start-up click (full scale, fades
   over 3 s), then exact digital zeros. No microphone without the Chromecast Remote, so the recognisers' error 7 says nothing about Russian.
   A test that reads the peak from the first second falsely reports "heard". Next: owner tries phone dictation into a TV text field.
+- 2026-12-26 T1: web search at the owner's request. Nothing found that passes a TV remote's voice to a source over HDMI-CEC, and no report of a
+  Hisense remote used with a Chromecast. Android TV remotes send voice over Bluetooth (ATVV service AB5E0001, not a standard profile): the Hisense
+  remote would have to speak it; unknown, long shot. Google documents typing on the TV from the phone's keyboard (support.google.com/chromecast/answer/11221499).
