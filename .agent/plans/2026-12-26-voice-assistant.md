@@ -15,9 +15,10 @@ plan-status: active
   service, and the TV should wait as little as possible.
 - **What Claude can call:** `imdb_search` and `my_ratings_and_recommendations` (server); `kinopub_search` and
   `continue_and_history` (run by the TV, which is the only side logged in to kino.pub).
-- **Кинопоиск:** kino.pub gives its rating and id with every title (`docs/kinopub-api.md`), so no separate account or
-  scraping. Reviews and Кинопоиск's own lists are out of scope.
-- **Answers:** one or two sentences plus up to 8 posters: year, IMDb and Кинопоиск ratings, a one-line reason. Only
+- **Ratings:** IMDb only (owner, 2026-12-26: he does not trust Кинопоиск ratings).
+- **One search box** (owner, 2026-12-26): Search is the assistant. A title shows catalogue matches, a wish goes to Claude, the next
+  phrase continues the dialogue. Voice = holding 🎤 in the field (TV keyboard), no microphone code of ours.
+- **Answers:** one or two sentences plus up to 8 posters: year, IMDb rating, a one-line reason. Only
   titles found on kino.pub are shown. Watched ones are marked and left out unless asked for.
 - **Actions:** open a title card. It never plays, rates, marks watched or edits lists by itself.
 - **Dialogue:** the server keeps the conversation until the screen is closed or 30 minutes pass.
@@ -48,9 +49,10 @@ plan-status: active
 - Done when: a table with both efforts is in the movies README and one effort is chosen from it.
 - Verify: `grep -n "Assistant check" ~/Projects/movies/README.md`
 
-### Task 4: Assistant screen in denopub
-- Do: `ui/assistant/` with the question as heard, the short answer, a poster row, a button to ask again, plus typed
-  input. Entries on Home and in Search. Runs `kinopub_search` and `continue_and_history` for the server.
+### Task 4: Search with Claude in denopub
+- Do: a bigger «Поиск» on Home; `ui/search/` with one field for typing and voice, catalogue matches for a title, Claude's short
+  answer with a poster row for a wish, and the dialogue going on in the same field. Runs `kinopub_search` and
+  `continue_and_history` for the server.
 - Done when: the three-step dialogue from "Done when" works on the Chromecast.
 - Verify: `adb -s <tv> logcat -d -s denopub | grep "assistant:"` and a screenshot per step
 

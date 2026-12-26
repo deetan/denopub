@@ -385,3 +385,12 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner, after holding 🎤 in Search: "там прям отлично все, прям очень быстро сработало."
 - So: the assistant screen has a focused text field and he holds 🎤 for every phrase; denopub does not open the microphone itself
   (that path lost 8–34 % of the sound on this remote). The remote's battery level is not shown by the Chromecast (Settings, dumpsys).
+
+## 2026-12-26 — One search box with Claude behind it; IMDb ratings only
+- Owner: "я не доверяю рейтингам Кинопоиска, поэтому как бы рейтинги даже только MDB." "можно подключать Клод." "нужно сделать кнопку
+  поиск какую-нибудь более большую, более удобную" where he types or says a title ("The Pitt") or a wish ("Новый год") "и она должна
+  сама понимать", then goes on talking with it; "давай запрятывать поиск": keyboard queries look in the catalogue, requests go to Claude.
+- So: no separate assistant screen or button. Search becomes the assistant: a bigger «Поиск» on Home, one field for typing and voice;
+  a title shows catalogue matches, a wish gets Claude's answer with posters, and the next phrase continues the dialogue.
+  Only IMDb ratings are shown and given to Claude; no Кинопоиск ratings anywhere in it.
+- He is watching The Pitt from about 23:15: no installs or restarts on the TV until nothing plays.
