@@ -22,3 +22,7 @@
   app; compare with Google's own voice button (loss lines `AtvRemote.VoiceOverBle` in logcat).
 - 2026-12-26 T1: loss per try 34 %, 17 %, 8 %, 34 %; at 8 % the sentence was exact. The recogniser is fine, the remote's link is not.
   Found on the way: Gboard's own «hold 🎤 for voice input» exists in any text field; compare the loss there before buying anything.
+- 2026-12-26 T1: complete (owner held 🎤 in denopub's search field and said «Что посмотреть с ребёнком на Новый год»: exact text, his photo;
+  logcat: 0 `dropped audio samples`). Holding the button uses the remote's push-to-talk session (`HTT session initiated`, sound through a pipe,
+  `PfdAudioWrapper`); an app opening the microphone gets another path (`AudioBridgeX`, remote-submix) that lost 8–34 %. One phrase so far.
+  T4 therefore: a focused text field on the assistant screen and the TV keyboard's voice input; no SpeechRecognizer, no own recording.

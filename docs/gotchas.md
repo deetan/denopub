@@ -205,3 +205,9 @@ Continue load (or flush) sees kino.watch is newer and drops it.
 
 The Chromecast's locale is en-US, so Gboard offered no Russian. `KeyboardOptions(hintLocales = LocaleList("ru-RU,en-US"))` makes it
 open in Russian with 🌐 for English, without touching the TV's settings (Android 14, checked on the TV). The first locale opens first.
+
+## Voice from the Chromecast remote: hold-to-talk only (2026-12-26)
+
+An app that opens the microphone (`SpeechRecognizer` or `AudioRecord`) gets the remote's sound through `AtvRemote.AudioBridgeX`, which lost
+8–34 % of it (`VoiceOverBle: … dropped audio samples`). Holding 🎤 in a focused text field uses the remote's push-to-talk session and Gboard types
+the text: 0 dropped in the check. So take voice through a text field with `hintLocales` ru-RU.

@@ -380,3 +380,8 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: "у тебя при поиске есть клавиатура. И клавиатура там только английская. А сделай еще, чтобы можно было русскую."
 - So: the search field hints `ru-RU,en-US`; the Chromecast's Gboard opens in Russian and 🌐 switches to English (no TV setting
   changed). Natapub: the Samsung keyboard's languages are the TV's own setting; nothing done there.
+
+## 2026-12-26 — The assistant listens through the TV keyboard's hold-to-talk
+- Owner, after holding 🎤 in Search: "там прям отлично все, прям очень быстро сработало."
+- So: the assistant screen has a focused text field and he holds 🎤 for every phrase; denopub does not open the microphone itself
+  (that path lost 8–34 % of the sound on this remote). The remote's battery level is not shown by the Chromecast (Settings, dumpsys).
