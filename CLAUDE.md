@@ -17,6 +17,7 @@ wishlist stay on kino.watch (the source of truth for them).
 - `README.md` — what/why, architecture overview, setup, deploy over Wi-Fi.
 - `docs/architecture.md` — how every module works (Continue, wishlist, recs, player, title card,
   rating, skip intro, Home, self-update). Read the section you are changing.
+- `docs/search.md` — the search box with Claude behind it (typing, dictation, dialogue).
 - `docs/sport.md` — Sport row (channels, XMLTV guide, still frames, live preview).
 - `docs/screensaver.md` — paintings screensaver + weather band, paintings over YouTube.
 - `docs/gotchas.md` — every known trap (kino.pub quirks, focus, emulator, signing, Google TV).

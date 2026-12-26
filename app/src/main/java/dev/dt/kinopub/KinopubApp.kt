@@ -62,6 +62,7 @@ class AppContainer(app: Application) {
     val watchNext = dev.dt.kinopub.system.WatchNext(app)
     val imdb = dev.dt.kinopub.data.api.ImdbClient(http)
     val rater = dev.dt.kinopub.data.api.ImdbRater(http, prefs)
+    val assistant = dev.dt.kinopub.data.api.Assistant(http, prefs)
     val skips = dev.dt.kinopub.data.api.SkipSegments(http)
     val sport = dev.dt.kinopub.data.Sport(api, http, app.filesDir)
     val updater = dev.dt.kinopub.system.Updater(app, http)

@@ -28,3 +28,9 @@
   T4 therefore: a focused text field on the assistant screen and the TV keyboard's voice input; no SpeechRecognizer, no own recording.
 - 2026-12-26 T2: code live on the server (`POST /api/assistant`, movies repo; 10/10 tests, probe OK, 403 without a device key, 503 NO_KEY). Open: a real
   Claude answer needs the owner's ANTHROPIC_API_KEY in /opt/movies/.env. T4 screen is being written meanwhile; no installs while he watches.
+- 2026-12-26 T4: written, 109 unit tests pass, checked on the kino_tv emulator (bigger «Поиск», catalogue while typing, message without Claude,
+  focus on the first poster and back from a card). Not installed on the TV (in use). Open: dictation and a real Claude answer on the TV.
+- 2026-12-26 T2: BLOCKED — a real answer needs the owner's ANTHROPIC_API_KEY in /opt/movies/.env (only he creates and places it).
+- 2026-12-26 T3: BLOCKED — the same key (`node src/cli.js ask-check ur0218725 low` on the server is ready to run).
+- 2026-12-26 T4: BLOCKED — the same key, and the TV must be free for the install.
+- 2026-12-26 T5: BLOCKED — release after T4.

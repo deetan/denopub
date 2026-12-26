@@ -571,6 +571,7 @@ fun HomeScreen(
             Modifier.align(Alignment.TopEnd).padding(top = K.screenPadV, end = K.screenPadH)
                 .onGloballyPositioned { c -> topBarLeft = with(density) { c.boundsInRoot().left.toDp() } },
             horizontalArrangement = Arrangement.spacedBy(K.cardGap),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
         // The buttons float over the hero with no focusable neighbours below, so the default
         // focus search can get stuck here. ↓ always goes back to the first card.
@@ -587,7 +588,16 @@ fun HomeScreen(
                     runCatching { firstFocus.requestFocus() }.isSuccess else false
             },
         )
-        OutlinedButton(onClick = onSearch, modifier = backToCards) { Text("Поиск") }
+        // The one place to find anything, by title or by asking Claude: bigger and filled (owner, 2026-12-26).
+        androidx.tv.material3.Button(
+            onClick = onSearch, modifier = backToCards.height(48.dp),
+            colors = androidx.tv.material3.ButtonDefaults.colors(
+                containerColor = K.surfaceHi, contentColor = K.text, focusedContainerColor = K.accent, focusedContentColor = K.onAccent,
+            ),
+        ) {
+            androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(dev.dt.kinopub.R.drawable.ic_search), null, Modifier.size(22.dp))
+            Text("Поиск", style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+        }
         // The paintings show (same as the screensaver, ui/art/ArtShow.kt) on demand.
         val ctx = androidx.compose.ui.platform.LocalContext.current
         OutlinedButton(
