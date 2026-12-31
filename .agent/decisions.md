@@ -399,3 +399,10 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
 - Owner: "нам нужно subscription использовать. Мы везде используем subscription. И там есть переключение между моим корпоративным
   личным аккаунтом ... у нас есть стандартный механизм использования Клода."
 - So: the movies service runs `claude -p` with the login the `claude-accounts` repo keeps active; no API key is made or asked for.
+
+## 2026-12-31 — QR code of the painting's page on the screensaver
+- Owner: "сделай в скринсейвере в углу небольшой куаркод, который ведёт либо на эту же страницу где-нибудь на танаев.дев или гитхаб
+  или на викимедию - нужно чтобы можно было открыть страницу этой картины чтобы сохранить себе, сделай и выложи в телевизор или на
+  гитхаб - и я потом обновлю"
+- So: a link to the painting's existing page (Wikimedia Commons; wikiart / Tate / Wikipedia for the rest), no page of our own. It comes and
+  goes with the caption, so the clean-picture seconds stay clean. Released on GitHub; the release also carries the new Search from `main`.

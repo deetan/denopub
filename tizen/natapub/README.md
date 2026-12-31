@@ -41,6 +41,7 @@ src/
   ui/app.css          tokens and shapes from Theme.kt / Cards.kt
   art/painting.ts     catalog entry, English caption fields (Russian dates → "c. 1305", "17th century BC")
   art/catalog.ts      Art.kt: bundled public/paintings.json, daily GitHub refresh, persisted shuffled deck
+  art/qr.ts           PaintingQr.kt: the painting's page as a QR code (`qrcode-generator`)
   art/weather.ts      Weather.kt: Open-Meteo, Sensor.Community AQI, ipwho.is, localStorage cache
   art/ArtShow.tsx     ArtShow.kt: slides, caption layout, Ken Burns / pan, weather band, frame timing
   dev/fixture.ts      desktop-only fake kino.pub (never in the TV build)
@@ -218,11 +219,13 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   returns to Home with focus still on the button.
   Log lines `art:` (painting, image size, load / decode / first-frame ms, one frame-timing line per
   painting) and `weather:`.
+  **QR code** of the painting's page, shown with the caption (same links, sizes and places as Android, see
+  the root `docs/screensaver.md`); a canvas with one pixel per module, `image-rendering: pixelated`.
   **English only, never Russian** (owner 2026-11-21): titleEn, artistEn + artistLife, date,
   museumEn, and the story from the catalog's **`storyEn`** field (an English story for a child,
   200–900 characters, in every entry of `paintings.json`; an entry without it shows only the title
   block). The daily GitHub copy replaces the bundled one only if it has at least as many paintings
-  **and** at least as many `storyEn` stories, so a remote file older than the bundle never wins. The catalog's `date` / `artistLife` are
+  **and** at least as many `storyEn` stories, and has `page` links, so a remote file older than the bundle never wins. The catalog's `date` / `artistLife` are
   Russian and are translated by `englishDate()`; any field that still holds Cyrillic is dropped,
   and `npm run build` fails if a date or life span would be lost that way.
 

@@ -158,6 +158,8 @@ Moved from `CLAUDE.md` on 2026-12-06. Add every new non-obvious problem here (no
   `system screen_off_timeout 15000`, wait, then restore both (emulator defaults: 1 and 2147483647).
 - **Wikimedia rate limits**: many parallel API calls from one IP get HTTP 429 ("too many requests");
   batch titles (50 per `action=query`) and pause. Image downloads by the TV (one per minute) are fine.
+- **QR codes in tests**: ZXing's own finder misses some clean, valid codes (7 of 910) — decode with `PURE_BARCODE`; for
+  screenshots use zxing-cpp (`uv run --with zxing-cpp`), which reads them all.
 - **Catalog merges**: `art-catalog.py merge` skips repeated ids only — the same picture can come back
   under a new id (Kramskoi spelled two ways); look for repeated `commons`/`url` before merging. Tate serves
   real JPEGs as `application/octet-stream`; the checker sniffs the bytes, and Android decodes them fine.

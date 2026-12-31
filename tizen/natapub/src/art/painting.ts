@@ -13,6 +13,7 @@ export interface Painting {
   story?: string; // storyEn (an English story for a child); absent → title block only
   commons?: string; // Wikimedia Commons file name (no "File:")
   url?: string; // direct URL (copyrighted 20th-century works)
+  page?: string; // short link to the painting's web page, for the QR code
   w: number;
   h: number;
 }
@@ -31,6 +32,7 @@ export interface RawPainting {
   storyEn?: string;
   commons?: string | null;
   url?: string | null;
+  page?: string | null;
   w?: number;
   h?: number;
 }
@@ -109,6 +111,7 @@ export function slim(p: RawPainting): Painting {
     story: en(p.storyEn) || undefined,
     commons: p.commons || undefined,
     url: p.url || undefined,
+    page: p.page || undefined,
     w: p.w || 0,
     h: p.h || 0,
   };
@@ -147,5 +150,15 @@ export function imageUrl(p: Painting, panoramaWidth = 3840): string | null {
     const base = 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(p.commons.replace(/ /g, '_'));
     return p.w > 0 && p.w < width ? base : base + '?width=' + width;
   }
+  return p.url || null;
+}
+
+/**
+ * What the QR code opens (Art.kt `pageUrl`). Without `page`: the Commons file page by name — a
+ * longer, denser code — or the image itself.
+ */
+export function pageUrl(p: Painting): string | null {
+  if (p.page) return p.page;
+  if (p.commons) return 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(p.commons.replace(/ /g, '_'));
   return p.url || null;
 }

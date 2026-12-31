@@ -40,10 +40,12 @@ const stories = (l: Painting[]) => l.filter((p) => !!p.story).length;
 /**
  * A downloaded copy replaces the bundled one only if it is not worse: at least as many paintings
  * (else it would hide works added in a release) and at least as many English stories (`storyEn`
- * reached the bundled file before GitHub `main`).
+ * reached the bundled file before GitHub `main`), and it has `page` links if the bundled one does
+ * (without them the QR codes are much denser).
  */
 function notWorse(l: Painting[], than: Painting[]): boolean {
-  return l.length >= than.length && stories(l) >= stories(than);
+  const pages = (x: Painting[]) => x.some((p) => !!p.page);
+  return l.length >= than.length && stories(l) >= stories(than) && (pages(l) || !pages(than));
 }
 
 export async function loadCatalog(): Promise<Painting[]> {

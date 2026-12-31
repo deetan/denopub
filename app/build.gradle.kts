@@ -83,6 +83,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.zxing.core) // the painting's QR code (R8 keeps only the encoder)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

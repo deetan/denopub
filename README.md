@@ -210,7 +210,7 @@ docs/lenapub-kit/          self-contained prompt + assets + reference screenshot
                            to rebuild this app as "lenapub" for another TV (start: START-HERE.md)
 scripts/tv.sh              Wi-Fi deploy helper
 scripts/release.sh         version bump + build + GitHub release for the TV's self-update
-scripts/art-catalog.py     check / merge / stats for the paintings catalog
+scripts/art-catalog.py     check / merge / pages (QR links) / stats for the paintings catalog
 ```
 
 ## Deploy
@@ -250,7 +250,7 @@ cover a YouTube video nobody touched for that delay with the paintings, YouTube 
 underneath (any key closes them) — see `docs/screensaver.md`.
 
 **New paintings** need no release: edit `app/src/main/assets/art/paintings.json`, run
-`scripts/art-catalog.py check --images`, push to `main`; the TV picks it up within a day.
+`scripts/art-catalog.py pages` (links for the QR codes; `merge` does it itself) and `check --images`, push to `main`; the TV picks it up within a day.
 
 The signing key is `~/.android/debug.keystore` on the owner's Mac (cert SHA-256 `ef48301c…`, pinned
 in `scripts/release.sh`). An APK signed with any other key is refused by the TV, and uninstalling

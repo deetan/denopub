@@ -25,6 +25,16 @@ Moved from `CLAUDE.md` ("Mental model") on 2026-12-06. Screensaver gotchas (Goog
   Layout uses the **bitmap's** aspect, catalog `w`/`h` only pick the download size. Keys: ← → prev/next,
   ↑ ↓ caption, anything else wakes. `art:` log lines name each painting / failed image (skipped).
   Enable on a device: `scripts/tv.sh screensaver`. Maintain: `scripts/art-catalog.py`.
+- **QR code of the painting's page** (`ui/art/PaintingQr.kt`, `Painting.pageUrl()`, owner 2026-12-31: to open the
+  painting on the phone and save it). Shows and hides with the caption (2 s → 4 s before the end; ↑ ↓). Link =
+  the catalog's `page`: `commons.wikimedia.org/?curid=<page id>` (45 characters → 29 modules → 4 px each, 74 dp with
+  the 4-module quiet zone), the ru.wikipedia / wikiart / Tate page for direct-URL works. Without `page` (19 wikiart
+  works whose page name can't be derived): the Commons page by file name, or the image itself — denser codes, 3 px modules,
+  ≤ 84 dp. Always a whole number of screen pixels per module, never filtered. Place: caption above / below / over → at
+  the right end of the caption band, which is laid out (and measured) narrower; caption beside → the corner under
+  it, the caption moving up if needed (`sidePlan`); story too long for that → the other bottom corner, where it may
+  cover a corner of the painting. Test: `PaintingQrTest` (every code decodes to its link). A cached catalog
+  without any `page` loses to the bundled one (`ArtCatalog.notOlder`).
 - **Weather band on the paintings** (`data/Weather.kt`, `TopBar` in `ArtShow.kt`, owner 2026-11-15): a
   58 dp band across the top, **one row** (the painting and caption are laid out below it): clock (city under
   it when away), «Сейчас» + wind and humidity («💨 8–14 м/с ↖  💧72%»: speed–gusts, arrow = where it blows

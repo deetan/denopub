@@ -11,7 +11,8 @@ import { log } from '../log';
 import { KEY, setScreenSaver } from '../platform';
 import { S } from '../ui/strings';
 import { deal, loadCatalog, refreshCatalog } from './catalog';
-import { artistLine, imageUrl, isPanorama, type Painting } from './painting';
+import { artistLine, imageUrl, isPanorama, pageUrl, type Painting } from './painting';
+import { makeQr } from './qr';
 import { aqiLevel, getForecast, icon, lastForecast, windArrow, type Forecast, type WeatherSlot } from './weather';
 import './art.css';
 
@@ -25,6 +26,9 @@ const W = 960;
 const H = 540 - TOP_BAR;
 const SIDE_TEXT_W = 330;
 const TEXT_MARGIN = 56;
+/** Free space around the QR code: to the screen's bottom edge / the caption next to it. */
+const QR_EDGE = 22;
+const QR_GAP = 24;
 /** Panoramas: the Commons width asked for (3840 like Android; lowered if the TV can't take it). */
 const PANORAMA_W = 3840;
 
@@ -78,6 +82,7 @@ class Slide {
   private drift: HTMLElement;
   private pan: HTMLElement | null = null;
   private caption: HTMLElement;
+  private qr: HTMLElement | null = null;
   private place: Place;
   private full: Rect;
   private target: Rect;
@@ -99,7 +104,11 @@ class Slide {
     const fillsScreen = Math.abs(a / (W / H) - 1) < 0.08;
     this.full = fillsScreen ? fit(a, 0, 0, W, H) : fit(a, m, m, W - 2 * m, H - 2 * m);
     const sideText = measure(p, SIDE_TEXT_W);
-    this.bottomBand = measure(p, W - 2 * TEXT_MARGIN) + 28;
+    // The QR code never covers the caption: a band is laid out narrower, with the code at its right end.
+    const qr = makeQr(pageUrl(p));
+    const qrSide = qr ? qr.side : 0;
+    const qrRoom = qr ? qrSide + QR_GAP : 0;
+    this.bottomBand = Math.max(measure(p, W - 2 * TEXT_MARGIN - qrRoom), qrSide) + 28;
     const sideX = TEXT_MARGIN + SIDE_TEXT_W + 32;
     const rooms: { [k: string]: Rect } = {};
     if (sideText <= H - 56) {
@@ -173,9 +182,25 @@ class Slide {
     this.applyRoom(false);
 
     this.caption = el('div', 'art-cap art-cap-' + this.place.toLowerCase());
-    if (this.place === 'LEFT' || this.place === 'RIGHT') this.caption.style.top = Math.max(0, (H - sideText) / 2) + 'px';
+    const beside = this.place === 'LEFT' || this.place === 'RIGHT';
+    // Beside the painting: the code goes in the corner under the caption, which moves up if it has
+    // to; a story too long for that leaves the other bottom corner.
+    const need = qr ? qrSide + QR_EDGE + 14 : 0;
+    const qrUnder = sideText + need + 12 <= H;
+    if (beside) this.caption.style.top = Math.max(0, qrUnder ? Math.min((H - sideText) / 2, H - need - sideText) : (H - sideText) / 2) + 'px';
+    else this.caption.style.paddingRight = TEXT_MARGIN + qrRoom + 'px';
     this.caption.appendChild(captionContent(p));
     area.appendChild(this.caption);
+    if (qr) {
+      const left = beside && (this.place === 'LEFT') === qrUnder;
+      const edge = (beside && !qrUnder ? QR_EDGE : TEXT_MARGIN) + 'px';
+      if (left) qr.canvas.style.left = edge;
+      else qr.canvas.style.right = edge;
+      if (this.place === 'TOP') qr.canvas.style.top = QR_EDGE + 'px';
+      else qr.canvas.style.bottom = QR_EDGE + 'px';
+      this.qr = qr.canvas;
+      area.appendChild(this.qr);
+    }
   }
 
   decodeMs = 0;
@@ -241,12 +266,14 @@ class Slide {
   private setPhase(n: number): void {
     this.phase = n;
     this.caption.classList.toggle('on', n >= 1 && this.captionOn);
+    if (this.qr) this.qr.classList.toggle('on', n >= 1 && this.captionOn);
     this.caption.classList.toggle('story', n >= 2);
   }
 
   setCaption(on: boolean): void {
     this.captionOn = on;
     this.caption.classList.toggle('on', this.phase >= 1 && on);
+    if (this.qr) this.qr.classList.toggle('on', this.phase >= 1 && on);
     this.applyRoom(true);
     this.applyDrift(false);
   }

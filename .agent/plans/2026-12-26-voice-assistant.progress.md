@@ -37,3 +37,4 @@
 - 2026-12-27 T2: complete — runs on the subscription (`claude -p`, `/opt/claude-accounts/active.env`), deployed, real answers work (movies d213981).
 - 2026-12-27 T3: complete — 11 questions, low vs medium: same quality and time, low kept (table in the movies README).
 - 2026-12-27 T4: BLOCKED — needs the TV on: dictation, a refinement and «открой первый» by the owner. T5: BLOCKED — release after that.
+- 2026-12-31 note: the Search code ships in the release made for the screensaver QR code (0.3.24); T4 still needs the owner's check on the TV.

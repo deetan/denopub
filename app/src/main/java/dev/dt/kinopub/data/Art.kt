@@ -27,6 +27,8 @@ data class Painting(
     /** Wikimedia Commons file name (no "File:"), or null when [url] is used. */
     val commons: String? = null,
     val url: String? = null,
+    /** Short link to the painting's web page (`scripts/art-catalog.py pages`); see [pageUrl]. */
+    val page: String? = null,
     val w: Int = 0,
     val h: Int = 0,
 ) {
@@ -49,6 +51,14 @@ data class Painting(
         return url
     }
 
+    /**
+     * What the QR code opens. Without [page] (a catalog cached by an older version, or a work whose
+     * page isn't known): the Commons file page by name — a longer, denser code — or the image itself.
+     */
+    fun pageUrl(): String? = page
+        ?: commons?.let { "https://commons.wikimedia.org/wiki/File:${enc(it)}" }
+        ?: url
+
     private fun enc(s: String) = URLEncoder.encode(s.replace(' ', '_'), "UTF-8").replace("+", "%20")
 }
 
@@ -68,8 +78,7 @@ class ArtCatalog(private val context: Context, private val http: OkHttpClient) {
             context.assets.open("art/paintings.json").use { json.decodeFromString<List<Painting>>(it.reader().readText()) }
         }.getOrDefault(emptyList())
         val cached = runCatching { json.decodeFromString<List<Painting>>(cache.readText()) }.getOrNull()
-        // A cached copy older than the APK's own list would hide paintings added in a release.
-        val list = if (cached != null && cached.size >= bundled.size) cached else bundled
+        val list = if (cached != null && notOlder(cached, bundled)) cached else bundled
         list.filter { it.commons != null || it.url != null }
     }
 
@@ -107,6 +116,14 @@ class ArtCatalog(private val context: Context, private val http: OkHttpClient) {
 
     companion object {
         const val TAG = "denopub"
+
+        /**
+         * A cached copy older than the APK's own list would hide paintings added in a release, or the
+         * short [Painting.page] links (added 2026-12-31: without them the QR codes are much denser).
+         */
+        internal fun notOlder(cached: List<Painting>, bundled: List<Painting>): Boolean =
+            cached.size >= bundled.size && (cached.any { it.page != null } || bundled.none { it.page != null })
+
         const val REMOTE = "https://raw.githubusercontent.com/deetan/denopub/main/app/src/main/assets/art/paintings.json"
         /** Wikimedia asks for a descriptive User-Agent; generic ones get throttled. */
         const val USER_AGENT = "denopub/1.0 (Android TV screensaver; https://github.com/deetan/denopub) Mozilla/5.0"
