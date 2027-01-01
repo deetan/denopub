@@ -19,6 +19,8 @@ import './art.css';
 /** How long one painting stays (owner 2026-11-22: 40 s, same as Android; was 30 s). */
 const SLIDE_MS = 40000;
 const FADE_MS = 2500;
+/** The last seconds of a painting: the caption is gone, the QR code is there (owner 2027-01-01). */
+const END_MS = 4000;
 const ROOM_MS = 900;
 /** Clock + weather band height; the painting and its caption are laid out below it. */
 const TOP_BAR = 58;
@@ -26,9 +28,6 @@ const W = 960;
 const H = 540 - TOP_BAR;
 const SIDE_TEXT_W = 330;
 const TEXT_MARGIN = 56;
-/** Free space around the QR code: to the screen's bottom edge / the caption next to it. */
-const QR_EDGE = 22;
-const QR_GAP = 24;
 /** Panoramas: the Commons width asked for (3840 like Android; lowered if the TV can't take it). */
 const PANORAMA_W = 3840;
 
@@ -104,11 +103,7 @@ class Slide {
     const fillsScreen = Math.abs(a / (W / H) - 1) < 0.08;
     this.full = fillsScreen ? fit(a, 0, 0, W, H) : fit(a, m, m, W - 2 * m, H - 2 * m);
     const sideText = measure(p, SIDE_TEXT_W);
-    // The QR code never covers the caption: a band is laid out narrower, with the code at its right end.
-    const qr = makeQr(pageUrl(p));
-    const qrSide = qr ? qr.side : 0;
-    const qrRoom = qr ? qrSide + QR_GAP : 0;
-    this.bottomBand = Math.max(measure(p, W - 2 * TEXT_MARGIN - qrRoom), qrSide) + 28;
+    this.bottomBand = measure(p, W - 2 * TEXT_MARGIN) + 28;
     const sideX = TEXT_MARGIN + SIDE_TEXT_W + 32;
     const rooms: { [k: string]: Rect } = {};
     if (sideText <= H - 56) {
@@ -182,22 +177,13 @@ class Slide {
     this.applyRoom(false);
 
     this.caption = el('div', 'art-cap art-cap-' + this.place.toLowerCase());
-    const beside = this.place === 'LEFT' || this.place === 'RIGHT';
-    // Beside the painting: the code goes in the corner under the caption, which moves up if it has
-    // to; a story too long for that leaves the other bottom corner.
-    const need = qr ? qrSide + QR_EDGE + 14 : 0;
-    const qrUnder = sideText + need + 12 <= H;
-    if (beside) this.caption.style.top = Math.max(0, qrUnder ? Math.min((H - sideText) / 2, H - need - sideText) : (H - sideText) / 2) + 'px';
-    else this.caption.style.paddingRight = TEXT_MARGIN + qrRoom + 'px';
+    if (this.place === 'LEFT' || this.place === 'RIGHT') this.caption.style.top = Math.max(0, (H - sideText) / 2) + 'px';
     this.caption.appendChild(captionContent(p));
     area.appendChild(this.caption);
+    // The painting's page as a QR code, only for the last seconds: in the room the caption has just left.
+    const qr = makeQr(pageUrl(p));
     if (qr) {
-      const left = beside && (this.place === 'LEFT') === qrUnder;
-      const edge = (beside && !qrUnder ? QR_EDGE : TEXT_MARGIN) + 'px';
-      if (left) qr.canvas.style.left = edge;
-      else qr.canvas.style.right = edge;
-      if (this.place === 'TOP') qr.canvas.style.top = QR_EDGE + 'px';
-      else qr.canvas.style.bottom = QR_EDGE + 'px';
+      qr.canvas.classList.add('art-qr-' + this.place.toLowerCase());
       this.qr = qr.canvas;
       area.appendChild(this.qr);
     }
@@ -257,23 +243,26 @@ class Slide {
     void this.root.offsetWidth; // commit the start values before the transitions
     this.root.style.opacity = '1';
     this.applyDrift(true);
-    // Caption timeline: clean picture → titles at 2 s → story at 4 s → clean for the last 4 s.
+    // Caption timeline: clean picture → titles at 2 s → story at 4 s → only the QR code for the last 4 s.
     this.timers.push(window.setTimeout(() => this.setPhase(1), 2000));
     this.timers.push(window.setTimeout(() => this.setPhase(2), 4000));
-    this.timers.push(window.setTimeout(() => this.setPhase(0), SLIDE_MS - 4000));
+    this.timers.push(window.setTimeout(() => this.setPhase(3), SLIDE_MS - END_MS));
+  }
+
+  private applyText(): void {
+    this.caption.classList.toggle('on', this.captionOn && (this.phase === 1 || this.phase === 2));
+    if (this.qr) this.qr.classList.toggle('on', this.captionOn && this.phase === 3);
   }
 
   private setPhase(n: number): void {
     this.phase = n;
-    this.caption.classList.toggle('on', n >= 1 && this.captionOn);
-    if (this.qr) this.qr.classList.toggle('on', n >= 1 && this.captionOn);
-    this.caption.classList.toggle('story', n >= 2);
+    this.caption.classList.toggle('story', n === 2);
+    this.applyText();
   }
 
   setCaption(on: boolean): void {
     this.captionOn = on;
-    this.caption.classList.toggle('on', this.phase >= 1 && on);
-    if (this.qr) this.qr.classList.toggle('on', this.phase >= 1 && on);
+    this.applyText();
     this.applyRoom(true);
     this.applyDrift(false);
   }

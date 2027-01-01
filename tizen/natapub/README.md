@@ -220,7 +220,7 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   returns to Home with focus still on the button.
   Log lines `art:` (painting, image size, load / decode / first-frame ms, one frame-timing line per
   painting) and `weather:`.
-  **QR code** of the painting's page, shown with the caption (same links, sizes and places as Android, see
+  **QR code** of the painting's page, shown for the last 4 s only (same links, sizes and places as Android, see
   the root `docs/screensaver.md`); a canvas with one pixel per module, `image-rendering: pixelated`.
   **English only, never Russian** (owner 2026-11-21): titleEn, artistEn + artistLife, date,
   museumEn, and the story from the catalog's **`storyEn`** field (an English story for a child,

@@ -96,6 +96,8 @@ private class Slide(val painting: Painting, val image: ImageBitmap, val serial: 
 /** How long one painting stays (the caption shows during the middle part). */
 private const val SLIDE_MS = 50_000L   // owner 2026-11-24: 50 s on Android (Natapub stays 40 s; was 40 s, briefly 30 s; 60 s too slow)
 private const val FADE_MS = 2_500
+/** The last seconds of a painting: the caption is gone, the QR code is there (owner 2027-01-01). */
+private const val END_MS = 4_000L
 
 /**
  * Full-screen paintings: a slow Ken Burns drift (wide scrolls pan end to end), cross-fades between works,
@@ -217,9 +219,8 @@ private const val STORY_SP = 15f
 private const val STORY_LINE = 22f
 private const val SIDE_TEXT_W = 330f
 private const val TEXT_MARGIN = 56f
-/** Free space around the QR code: to the screen's bottom edge / the caption next to it. */
+/** From the QR code to the top / bottom of the area. */
 private const val QR_EDGE = 22f
-private const val QR_GAP = 24f
 
 private fun artistLine(p: Painting) = buildString {
     append(p.artistRu)
@@ -260,13 +261,14 @@ private fun SlideView(s: Slide, captionOn: Boolean, onPhase: (Int) -> Unit) {
     LaunchedEffect(s.serial) {
         drift.animateTo(1f, tween((SLIDE_MS + FADE_MS).toInt(), easing = if (s.panorama) FastOutSlowInEasing else LinearEasing))
     }
-    // Caption timeline: clean picture → titles → story → clean picture before the next one.
+    // Caption timeline: clean picture → titles → story → only the QR code before the next one.
     var phase by remember(s.serial) { mutableIntStateOf(0) }
+    var atEnd by remember(s.serial) { mutableStateOf(false) }
     LaunchedEffect(s.serial) {
         onPhase(0)
         delay(2_000); phase = 1; onPhase(1)
         delay(2_000); phase = 2; onPhase(2)
-        delay(SLIDE_MS - 8_000); phase = 0; onPhase(0)
+        delay(SLIDE_MS - 4_000 - END_MS); phase = 0; onPhase(0); atEnd = true
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -287,12 +289,7 @@ private fun SlideView(s: Slide, captionOn: Boolean, onPhase: (Int) -> Unit) {
         val tm = rememberTextMeasurer()
         val density = LocalDensity.current
         val sideText = remember(s.serial, W) { captionHeight(p, SIDE_TEXT_W, tm, density) }
-        // The painting's page as a QR code (owner 2026-12-31). It shows and hides with the caption and
-        // never covers it: a band is laid out narrower, with the code at its right end.
-        val qr = remember(s.serial, density) { paintingQr(p.pageUrl(), density.density) }
-        val qrSide = qr?.sideDp ?: 0f
-        val qrRoom = if (qr != null) qrSide + QR_GAP else 0f
-        val bottomBand = remember(s.serial, W) { captionHeight(p, W - 2 * TEXT_MARGIN - qrRoom, tm, density) }.coerceAtLeast(qrSide) + 28f
+        val bottomBand = remember(s.serial, W) { captionHeight(p, W - 2 * TEXT_MARGIN, tm, density) } + 28f
         // The painting makes room for the caption: beside it or above it, whichever keeps it bigger;
         // if both would shrink it too much, the caption goes over it on a scrim.
         val sideX = TEXT_MARGIN + SIDE_TEXT_W + 32f
@@ -344,54 +341,34 @@ private fun SlideView(s: Slide, captionOn: Boolean, onPhase: (Int) -> Unit) {
                 },
             )
         }
-        // Beside the painting: the code goes in the corner under the caption, which moves up if it has
-        // to; a story too long for that leaves the other bottom corner.
-        val side = sidePlan(sideText, if (qr != null) qrSide + QR_EDGE + 14f else 0f, H)
-        fun Modifier.beside(centre: Alignment, top: Alignment) =
-            if (side.captionTop == null) align(centre) else align(top).padding(top = side.captionTop.dp)
         when (place) {
-            Place.LEFT -> Caption(p, phase, captionOn, place, 0f, Modifier.beside(Alignment.CenterStart, Alignment.TopStart).padding(start = TEXT_MARGIN.dp).width(SIDE_TEXT_W.dp))
-            Place.RIGHT -> Caption(p, phase, captionOn, place, 0f, Modifier.beside(Alignment.CenterEnd, Alignment.TopEnd).padding(end = TEXT_MARGIN.dp).width(SIDE_TEXT_W.dp))
-            Place.TOP -> Caption(p, phase, captionOn, place, qrRoom, Modifier.align(Alignment.TopStart))
-            else -> Caption(p, phase, captionOn, place, qrRoom, Modifier.align(Alignment.BottomStart))
+            Place.LEFT -> Caption(p, phase, captionOn, place, Modifier.align(Alignment.CenterStart).padding(start = TEXT_MARGIN.dp).width(SIDE_TEXT_W.dp))
+            Place.RIGHT -> Caption(p, phase, captionOn, place, Modifier.align(Alignment.CenterEnd).padding(end = TEXT_MARGIN.dp).width(SIDE_TEXT_W.dp))
+            Place.TOP -> Caption(p, phase, captionOn, place, Modifier.align(Alignment.TopStart))
+            else -> Caption(p, phase, captionOn, place, Modifier.align(Alignment.BottomStart))
         }
-        if (qr != null) {
-            val left = (place == Place.LEFT && side.qrUnderCaption) || (place == Place.RIGHT && !side.qrUnderCaption)
-            val overPainting = (place == Place.LEFT || place == Place.RIGHT) && !side.qrUnderCaption
-            val edge = if (overPainting) QR_EDGE else TEXT_MARGIN
-            AnimatedVisibility(
-                visible = captionOn && phase >= 1,
-                modifier = Modifier
-                    .align(if (place == Place.TOP) Alignment.TopEnd else if (left) Alignment.BottomStart else Alignment.BottomEnd)
-                    .padding(start = edge.dp, end = edge.dp, top = QR_EDGE.dp, bottom = QR_EDGE.dp),
-                enter = fadeIn(tween(1000)), exit = fadeOut(tween(1200)),
-            ) {
-                // Not filtered: every module is a whole number of screen pixels.
-                Image(qr.image, null, Modifier.size(qrSide.dp), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.None)
-            }
+        // The painting's page as a QR code, only for the last seconds (owner 2027-01-01: "болтается
+        // постоянно"): in the room the caption has just left, so the layout doesn't know about it.
+        val qr = remember(s.serial, density) { paintingQr(p.pageUrl(), density.density) }
+        if (qr != null) AnimatedVisibility(
+            visible = captionOn && atEnd,
+            modifier = Modifier
+                .align(when (place) { Place.TOP -> Alignment.TopEnd; Place.LEFT -> Alignment.BottomStart; else -> Alignment.BottomEnd })
+                .padding(horizontal = TEXT_MARGIN.dp, vertical = QR_EDGE.dp),
+            enter = fadeIn(tween(400)), exit = fadeOut(tween(400)),
+        ) {
+            // Not filtered: every module is a whole number of screen pixels.
+            Image(qr.image, null, Modifier.size(qr.sideDp.dp), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.None)
         }
     }
 }
-}
-
-/** Beside a painting: [captionTop] = null keeps the caption centred. */
-internal class SidePlan(val captionTop: Float?, val qrUnderCaption: Boolean)
-
-/**
- * Where the caption beside a painting and the QR code go: [text] = the caption's height, [qr] = the
- * height the code takes at the bottom with its margins, [h] = the area's height (dp).
- */
-internal fun sidePlan(text: Float, qr: Float, h: Float): SidePlan = when {
-    (h + text) / 2 <= h - qr -> SidePlan(null, true)
-    text + qr + 12f <= h -> SidePlan(h - qr - text, true)
-    else -> SidePlan(null, false)
 }
 
 private val shadow = Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 10f)
 private val serif = FontFamily.Serif
 
 @Composable
-private fun Caption(p: Painting, phase: Int, on: Boolean, place: Place, qrRoom: Float, modifier: Modifier) {
+private fun Caption(p: Painting, phase: Int, on: Boolean, place: Place, modifier: Modifier) {
     AnimatedVisibility(
         visible = on && phase >= 1, modifier = modifier,
         enter = fadeIn(tween(1000)) + slideInVertically(tween(1000)) { it / 8 },
@@ -410,8 +387,8 @@ private fun Caption(p: Painting, phase: Int, on: Boolean, place: Place, qrRoom: 
             Column(
                 when (place) {
                     Place.LEFT, Place.RIGHT -> Modifier
-                    Place.TOP -> Modifier.padding(start = TEXT_MARGIN.dp, end = (TEXT_MARGIN + qrRoom).dp, top = 22.dp)
-                    else -> Modifier.padding(start = TEXT_MARGIN.dp, end = (TEXT_MARGIN + qrRoom).dp, top = if (place == Place.OVER) 64.dp else 0.dp, bottom = 22.dp)
+                    Place.TOP -> Modifier.padding(start = TEXT_MARGIN.dp, end = TEXT_MARGIN.dp, top = 22.dp)
+                    else -> Modifier.padding(start = TEXT_MARGIN.dp, end = TEXT_MARGIN.dp, top = if (place == Place.OVER) 64.dp else 0.dp, bottom = 22.dp)
                 },
             ) {
                 BasicText(p.titleRu, style = titleStyle)

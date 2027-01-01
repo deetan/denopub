@@ -406,3 +406,9 @@ closed later on 2026-12-06, see Log "Regression gaps fixed, unit tests added".
   гитхаб - и я потом обновлю"
 - So: a link to the painting's existing page (Wikimedia Commons; wikiart / Tate / Wikipedia for the rest), no page of our own. It comes and
   goes with the caption, so the clean-picture seconds stay clean. Released on GitHub; the release also carries the new Search from `main`.
+
+## 2027-01-01 — The QR code only for the last seconds of a painting
+- Owner: "этот QR-код будешь показывать последние там 3 или 4 секунды для того, чтобы показывать и потом скрывать, потому что он
+  как-то болтается постоянно и неинтересно."
+- So: it shows for the last 4 s, when the caption has gone, in the caption's place (replaces "comes and goes with the caption" of
+  2026-12-31). Both apps.

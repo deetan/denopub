@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The QR code on the screensaver (owner 2026-12-31): it opens the painting's page and covers no text. */
+/** The QR code on the screensaver (owner 2026-12-31): it opens the painting's page. */
 class PaintingQrTest {
     private val catalog = Json { ignoreUnknownKeys = true }
         .decodeFromString<List<Painting>>(File("src/main/assets/art/paintings.json").readText())
@@ -59,18 +59,5 @@ class PaintingQrTest {
         assertFalse(ArtCatalog.notOlder(old, catalog))
         assertTrue(ArtCatalog.notOlder(catalog, catalog))
         assertFalse(ArtCatalog.notOlder(catalog.drop(1), catalog))
-    }
-
-    @Test fun `beside a painting the code never overlaps the caption`() {
-        val h = 482f
-        val qr = 74f + 22f + 14f
-        for (text in 60..426) {
-            val s = sidePlan(text.toFloat(), qr, h)
-            val top = s.captionTop ?: ((h - text) / 2)
-            assertTrue("$text", top >= 12f)
-            if (s.qrUnderCaption) assertTrue("$text", top + text <= h - qr + 0.01f)
-        }
-        assertNull(sidePlan(200f, qr, h).captionTop)
-        assertTrue(!sidePlan(400f, qr, h).qrUnderCaption)
     }
 }

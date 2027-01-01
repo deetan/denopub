@@ -12,7 +12,7 @@ Moved from `CLAUDE.md` ("Mental model") on 2026-12-06. Screensaver gotchas (Goog
   `Special:FilePath?width=` 1280 (portrait) / 1920 / 3840 (panorama) with a descriptive User-Agent;
   copyrighted 20th-century works by direct URL (owner accepted that) — never store images in the
   repo. One painting = 50 s on Android (owner 2026-11-24; Natapub 40 s; was 40 s, briefly 30 s): 2 s
-  clean → title block → story at 4 s → clean for the last 4 s; a 4 dp white bar along the bottom fills
+  clean → title block → story at 4 s → only the QR code for the last 4 s; a 4 dp white bar along the bottom fills
   until the switch (restarts on ← →); the next painting is dealt and pre-loaded into Coil's cache so the
   switch lands on time; 2.5 s cross-fade. **Text never covers the painting if it can help it** (owner
   2026-11-15): small caption (title 26 sp, story 15 sp), its height **measured** with a `TextMeasurer`
@@ -26,14 +26,14 @@ Moved from `CLAUDE.md` ("Mental model") on 2026-12-06. Screensaver gotchas (Goog
   ↑ ↓ caption, anything else wakes. `art:` log lines name each painting / failed image (skipped).
   Enable on a device: `scripts/tv.sh screensaver`. Maintain: `scripts/art-catalog.py`.
 - **QR code of the painting's page** (`ui/art/PaintingQr.kt`, `Painting.pageUrl()`, owner 2026-12-31: to open the
-  painting on the phone and save it). Shows and hides with the caption (2 s → 4 s before the end; ↑ ↓). Link =
+  painting on the phone and save it). Shown **only for the last 4 s** of a painting, when the caption has left
+  (owner 2027-01-01: on screen all the time it was in the way); not when ↑ ↓ has hidden the caption. Link =
   the catalog's `page`: `commons.wikimedia.org/?curid=<page id>` (45 characters → 29 modules → 4 px each, 74 dp with
   the 4-module quiet zone), the ru.wikipedia / wikiart / Tate page for direct-URL works. Without `page` (19 wikiart
   works whose page name can't be derived): the Commons page by file name, or the image itself — denser codes, 3 px modules,
-  ≤ 84 dp. Always a whole number of screen pixels per module, never filtered. Place: caption above / below / over → at
-  the right end of the caption band, which is laid out (and measured) narrower; caption beside → the corner under
-  it, the caption moving up if needed (`sidePlan`); story too long for that → the other bottom corner, where it may
-  cover a corner of the painting. Test: `PaintingQrTest` (every code decodes to its link). A cached catalog
+  ≤ 84 dp. Always a whole number of screen pixels per module, never filtered. Place: in the room the caption has
+  just left — bottom left when it was left of the painting, top right when above, else bottom right; the layout
+  doesn't reserve anything for it. Test: `PaintingQrTest` (every code decodes to its link). A cached catalog
   without any `page` loses to the bundled one (`ArtCatalog.notOlder`).
 - **Weather band on the paintings** (`data/Weather.kt`, `TopBar` in `ArtShow.kt`, owner 2026-11-15): a
   58 dp band across the top, **one row** (the painting and caption are laid out below it): clock (city under
