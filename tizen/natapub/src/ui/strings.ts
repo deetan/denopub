@@ -122,6 +122,19 @@ export const S = {
   watched: 'watched',
   stoppedAt: (at: number, of: number) => 'stopped at ' + formatMinutes(at) + ' of ' + formatMinutes(of),
   similar: 'Similar',
+  voiceovers: (xs: string[]) => 'Audio: ' + xs.join(' · '),
+  originalAudio: 'Original',
+  // kino.pub's Russian voiceover types; an unknown one is shown as it comes.
+  voiceType: (ru: string) => {
+    const t = ru.toLowerCase();
+    if (t.indexOf('дубл') === 0) return 'Dubbed';
+    if (t.indexOf('многоголос') === 0) return 'Multi-voice';
+    if (t.indexOf('двухголос') === 0) return 'Two-voice';
+    if (t.indexOf('одноголос') === 0) return 'Single-voice';
+    if (t.indexOf('авторск') === 0) return 'Author’s';
+    if (t.indexOf('оригинал') === 0) return 'Original';
+    return ru;
+  },
 
   // Player
   playbackError: (m: string) => 'Playback error: ' + m,

@@ -207,7 +207,10 @@ Natapub (Samsung/Tizen port) follows the same behaviour; its own notes are in `t
   10 s → 30 s → 1 min → 2 min → 5 min; fine 0.5 → 1 → 2 → 5 s. Overlays slide/fade
   (`AnimatedVisibility`). Back: panel → OSD, scrub → cancel, else exit.
 - **Title card** (`DetailsScreen`): poster, facts, Russian plot (kino.pub) + English plot (IMDb) —
-  the plot block is focusable, OK opens the full text; action row (play/resume, wishlist,
+  the plot block is focusable, OK opens the full text; **voiceovers** under the genres («Озвучка:
+  Невафильм (дубляж, 5.1) · …», `AudioSummary.kt`, owner 2027-01-01) from `audios[]` of the part or
+  episode «Смотреть» would start, same voiceover in several codecs = one entry, 2 lines (serials 1),
+  the full list at the end of the plot dialog; action row (play/resume, wishlist,
   "Начал смотреть"/"Смотрю ✓", watched, IMDb rating). "Смотрю ✓" means **on the Continue row**
   (`Repository.isOnContinue`: subscribed, stamped here, in the row Home last loaded, or a film in
   progress), not "has watched episodes": a serial with season 1 watched and a new season out is not on

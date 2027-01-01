@@ -61,6 +61,9 @@ serial(1, 'Тед Лассо / Ted Lasso', 200, ['Комедия', 'Драма']
 serial(2, 'Основание / Foundation', 260, ['Фантастика'], 2, 9, false);
 serial(3, 'Свинка Пеппа / Peppa Pig', 330, ['Мультфильм', 'Детский'], 2, 4, true);
 movie(4, 'Дюна / Dune', 30, ['Фантастика'], 3200);
+// Many voiceovers: the title card's audio line must cut at two lines.
+db[4].videos![0].audios = ['Невафильм', 'LostFilm', 'HDRezka Studio', 'TVShows', 'Кубик в Кубе', 'NewStudio', 'AlexFilm', 'Jaskier', 'Red Head Sound', 'Пифагор', 'Яроцкий', 'Гоблин']
+  .map((t, i) => ({ index: i + 1, lang: 'rus', codec: 'ac3', channels: i < 3 ? 6 : 2, type: { title: i ? 'Многоголосый' : 'Дубляж' }, author: { title: t } }));
 movie(5, 'Жизнь Пи / Life of Pi', 120, ['Приключения'], 900);
 for (let i = 10; i < 40; i++) movie(i, 'Фильм ' + i + ' / Movie ' + i, (i * 37) % 360, ['Драма'], 0);
 for (let i = 40; i < 55; i++) serial(i, 'Сериал ' + i + ' / Show ' + i, (i * 53) % 360, ['Драма'], 1, 0, false);

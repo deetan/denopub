@@ -11,6 +11,7 @@ import { KEY, Press, useKeys } from '../keys';
 import type { KeyEv } from '../keys';
 import { log } from '../log';
 import type { Nav } from './App';
+import { audioLabels, videoToPlay } from './audio';
 import { ActionMenu, ChipRow, FixedRow, Img, PosterCard, ProgressLine, rowOffsets, useToast, useVScroll } from './common';
 
 /** marktime stores time without changing status: "in progress" = time > 0, not finished. */
@@ -298,6 +299,8 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
     item.kinopoisk_rating ? S.kp + ' ' + item.kinopoisk_rating.toFixed(1) : null,
     item.quality ? (item.quality >= 2160 ? '4K' : item.quality + 'p') : null,
   ].filter(Boolean).join('  ·  ');
+  const toPlay = videoToPlay(item, resume);
+  const audio = audioLabels(toPlay && toPlay.audios);
   const r = resume;
   const playLabel = !r ? S.play
     : r.season != null && r.startSec > 0 ? S.resumeEp(r.season, r.episode, r.startSec)
@@ -318,6 +321,8 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
         <div class="t-headline ell">{titleRu}</div>
         <div class="t-title muted ell">{facts}</div>
         {(item.genres || []).length ? <div class="t-label muted">{(item.genres || []).map((g) => g.title).filter(Boolean).join(', ')}</div> : null}
+        {/* Not focusable; the full list is in the plot dialog. One line for serials (episodes need the height). */}
+        {audio.length ? <div class={'t-label ' + (serial ? 'ell' : 'clamp2')}>{S.voiceovers(audio)}</div> : null}
         {item.plot ? (
           <div class={'plot' + (isF('plot') ? ' f' : '')}>
             <div class="t-body ru clamp3">{item.plot}</div>
@@ -394,7 +399,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
           </div>
         </div>
       )}
-      {showPlot ? <PlotDialog title={titleRu} ru={item.plot || ''} onClose={() => setShowPlot(false)} /> : null}
+      {showPlot ? <PlotDialog title={titleRu} ru={item.plot || ''} audio={audio} onClose={() => setShowPlot(false)} /> : null}
       {menu ? <ActionMenu title={menu.title} actions={menu.actions} onClose={() => setMenu(null)} /> : null}
       {toast ? <div class="toast">{toast}</div> : null}
     </div>
@@ -402,7 +407,7 @@ export function Details({ nav, active, id }: { nav: Nav; active: boolean; id: nu
 }
 
 /** Full description; ↑ ↓ scroll long texts, OK or Back closes. */
-function PlotDialog({ title, ru, onClose }: { title: string; ru: string; onClose: () => void }) {
+function PlotDialog({ title, ru, audio, onClose }: { title: string; ru: string; audio: string[]; onClose: () => void }) {
   const body = useRef<HTMLDivElement>(null);
   const off = useRef(0);
   const press = useRef(new Press()).current;
@@ -424,6 +429,7 @@ function PlotDialog({ title, ru, onClose }: { title: string; ru: string; onClose
           <div ref={body} class="vtrack">
             <div class="t-headline">{title}</div>
             <div class="t-title" style={{ marginTop: '16px', fontWeight: 400 }}>{ru}</div>
+            {audio.length ? <div class="t-body" style={{ marginTop: '16px' }}>{S.voiceovers(audio)}</div> : null}
           </div>
         </div>
       </div>

@@ -206,6 +206,7 @@ fun DetailsScreen(
     }
     val resume = remember(it) { resumeTarget(it) }
     val fullyWatched = remember(it) { isFullyWatched(it) }
+    val audio = remember(it) { audioLabels(videoToPlay(it, resume)?.audios.orEmpty()) }
     LaunchedEffect(it.id) { runCatching { playFocus.requestFocus() } }
     LaunchedEffect(it) {
         if (!rateIfDone) return@LaunchedEffect
@@ -217,7 +218,7 @@ fun DetailsScreen(
     val (titleRu, titleOrig) = splitTitle(it.title)
 
     menu?.let { (t, actions) -> ActionMenu(t, actions) { menu = null } }
-    if (showPlot) PlotDialog(titleRu, it.plot, imdb?.plot) { showPlot = false }
+    if (showPlot) PlotDialog(titleRu, it.plot, imdb?.plot, audio) { showPlot = false }
     val imdbId = it.imdb
     if (rating && imdbId != null) RateDialog(c, imdbId, titleRu, myRating) { v -> rating = false; if (v != null) myRating = v }
 
@@ -282,6 +283,13 @@ fun DetailsScreen(
                     if (it.genres.isNotEmpty()) {
                         Text(it.genres.mapNotNull { g -> g.title }.joinToString(", "), style = MaterialTheme.typography.labelMedium, color = K.muted)
                     }
+                    // Not focusable; what doesn't fit is in the full-text dialog (OK on the plot).
+                    // Serials get one line: their header shares the screen with the episodes.
+                    if (audio.isNotEmpty()) Text(
+                        "Озвучка: " + audio.joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium, color = K.text.copy(alpha = 0.85f),
+                        maxLines = if (serial) 1 else 2, overflow = TextOverflow.Ellipsis,
+                    )
                     if (it.plot != null || imdb?.plot != null) {
                         // Truncated here; focus it (↑ from the buttons) and press OK for the full text.
                         androidx.tv.material3.Surface(
@@ -631,9 +639,9 @@ private fun resumeTarget(item: Item): ResumeTarget? {
     return ResumeTarget(item.id, null, v.number, resumeSec(v))
 }
 
-/** Full description: kino.pub's Russian text, then IMDb's English one. Back closes. */
+/** Full description: kino.pub's Russian text, IMDb's English one, then every voiceover. Back closes. */
 @Composable
-private fun PlotDialog(title: String, ru: String?, en: String?, onDismiss: () -> Unit) {
+private fun PlotDialog(title: String, ru: String?, en: String?, audio: List<String>, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         val scroll = androidx.compose.foundation.rememberScrollState()
@@ -662,6 +670,7 @@ private fun PlotDialog(title: String, ru: String?, en: String?, onDismiss: () ->
             Text(title, style = MaterialTheme.typography.headlineSmall, color = K.text)
             ru?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = K.text) }
             en?.let { Text("IMDb · $it", style = MaterialTheme.typography.bodyMedium, color = K.muted) }
+            if (audio.isNotEmpty()) Text("Озвучка: " + audio.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = K.text)
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

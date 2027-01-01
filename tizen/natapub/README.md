@@ -161,7 +161,8 @@ certificate. A fresh install has no token: the TV shows a device code (also logg
   Series chips; 5-column grid of poster cards; kino.pub type `3D` hidden. OK opens the title card;
   Back returns with the query and focus kept (the screen stays mounted under it). While the field
   has DOM focus, `keys.ts` passes typing keys (Backspace, ← →) to the input instead of the screens.
-- Title card: poster, facts, genres, Russian plot (OK → full text), play/resume, wishlist,
+- Title card: poster, facts, genres, voiceovers (`ui/audio.ts`, those of the part / episode Play would
+  start; the full list is in the plot dialog), Russian plot (OK → full text), play/resume, wishlist,
   Started watching / Watching ✓, watched; seasons (long-press = whole season) and episodes
   (long-press = toggle watched) — episodes are a **row of 16:9 stills** (180 dp, ~4½ on screen,
   scrolling one card at a time as ← → reach the edge; ✓ watched, progress line, «NEXT» on the
